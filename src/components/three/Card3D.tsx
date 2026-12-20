@@ -192,7 +192,7 @@ export function Card3D({
   });
 
   return (
-    <group ref={groupRef} position={position} rotation={flat ? [0.3, 0, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
+    <group ref={groupRef} position={position} rotation={flat ? [0.12, 0, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
       {flat && (
         // dark backing plate so white cards pop off the felt
         <mesh position={[0, -0.002, 0]}>

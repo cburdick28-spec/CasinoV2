@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { dispatchAction, setBetMax, stepBet, useGameSession } from "./games/bridge";
 
 const GOLD = "#ffd24a";
@@ -16,7 +17,16 @@ const chip: React.CSSProperties = {
  * The seated-game control strip at the bottom of the screen: result line, bet stepper, action buttons,
  * choices and number pickers, all described by the game's Controller through the bridge store.
  */
+const SHORT = "(max-height: 620px)";
+const subShort = (cb: () => void) => {
+  const mq = window.matchMedia(SHORT);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+
 export default function GameBarView({ touch }: { touch: boolean }) {
+  // On short (landscape phone) screens drop the key-hint line and hug the bottom so the table stays visible.
+  const short = useSyncExternalStore(subShort, () => window.matchMedia(SHORT).matches, () => false);
   const bar = useGameSession((s) => s.bar);
   const bet = useGameSession((s) => s.bet);
   const busy = useGameSession((s) => s.busy);
@@ -27,7 +37,7 @@ export default function GameBarView({ touch }: { touch: boolean }) {
     <div
       data-gamebar
       className="absolute flex flex-col items-center gap-2"
-      style={{ bottom: 14, left: 0, right: 0, marginInline: "auto", width: "max-content", zIndex: 20, maxWidth: "94%", pointerEvents: "none" }}
+      style={{ bottom: short ? 6 : 14, left: 0, right: 0, marginInline: "auto", width: "max-content", zIndex: 20, maxWidth: "94%", pointerEvents: "none" }}
     >
       <div
         className="flex flex-col items-center gap-2"
@@ -156,7 +166,7 @@ export default function GameBarView({ touch }: { touch: boolean }) {
           })}
         </div>
 
-        {!touch && (
+        {!touch && !short && (
           <div style={{ fontSize: 12, opacity: 0.65, textAlign: "center" }}>
             {bar.hint ?? "Esc or W A S D to step away"}
             {bar.bet ? " · Up/Down bet" : ""}

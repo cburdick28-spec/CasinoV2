@@ -7,7 +7,7 @@ import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player side of the half-moon table, looking down over the felt. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.62, 1.55], target: [0, 0.8, 0.05] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.95, 1.0], target: [0, 0.8, -0.2] };
 
 interface HandView {
   cards: Card[];
@@ -145,7 +145,7 @@ export function Stage() {
   const st = view?.state;
   if (!st) return null;
   return (
-    <group position={[0, 0.885, -0.12]} scale={0.46}>
+    <group position={[0, 0.885, -0.3]} scale={0.46}>
       <BlackjackScene3D
         key={view.seq}
         chips={false}

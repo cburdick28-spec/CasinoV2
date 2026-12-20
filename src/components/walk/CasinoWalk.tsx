@@ -3,7 +3,7 @@
 import { Canvas } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useRouter } from "next/navigation";
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ACESFilmicToneMapping } from "three";
 import { GAMES } from "@/lib/gameList";
 import HUD from "./HUD";
@@ -22,7 +22,16 @@ import { useUser } from "@/lib/UserContext";
 
 const BG = "#1a0f1c";
 
+const SHORT_QUERY = "(max-height: 620px)";
+const subscribeShort = (cb: () => void) => {
+  const mq = window.matchMedia(SHORT_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+
 export default function CasinoWalk() {
+  // Phones in landscape: the site header would leave only a sliver of the casino visible, so fill the whole screen.
+  const compact = useSyncExternalStore(subscribeShort, () => window.matchMedia(SHORT_QUERY).matches, () => false);
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
@@ -53,14 +62,18 @@ export default function CasinoWalk() {
     <div
       ref={wrapRef}
       className="relative w-full overflow-hidden"
-      style={{
-        height: "calc(100vh - 140px)",
-        minHeight: 520,
-        borderRadius: 18,
-        background: BG,
-        border: "1px solid var(--border)",
-        touchAction: "none",
-      }}
+      style={
+        compact
+          ? { position: "fixed", inset: 0, zIndex: 60, height: "100dvh", background: BG, touchAction: "none" }
+          : {
+              height: "calc(100vh - 140px)",
+              minHeight: 520,
+              borderRadius: 18,
+              background: BG,
+              border: "1px solid var(--border)",
+              touchAction: "none",
+            }
+      }
     >
       <Canvas
         dpr={[1, 1.5]}
@@ -85,6 +98,16 @@ export default function CasinoWalk() {
         </EffectComposer>
       </Canvas>
 
+      {compact && (
+        <button
+          type="button"
+          onClick={() => router.push("/")}
+          className="absolute z-30"
+          style={{ left: 12, top: 54, padding: "5px 11px", borderRadius: 16, fontSize: 12, fontWeight: 700, color: "#f5ecd8", background: "rgba(20,12,26,0.8)", border: "1px solid rgba(255,255,255,0.25)" }}
+        >
+          Exit casino
+        </button>
+      )}
       <ActiveController />
       <HUD containerRef={wrapRef} onInteract={onInteract} onAvatar={() => setEditing(true)} />
       {editing && <AvatarEditor onClose={() => setEditing(false)} />}
