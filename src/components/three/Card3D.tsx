@@ -192,7 +192,14 @@ export function Card3D({
   });
 
   return (
-    <group ref={groupRef} position={position} rotation={flat ? [0, 0, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
+    <group ref={groupRef} position={position} rotation={flat ? [0.3, 0, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
+      {flat && (
+        // dark backing plate so white cards pop off the felt
+        <mesh position={[0, -0.002, 0]}>
+          <boxGeometry args={[CARD_W + 0.05, CARD_THICKNESS, CARD_H + 0.05]} />
+          <meshBasicMaterial color="#06140d" transparent opacity={0.55} />
+        </mesh>
+      )}
       <mesh castShadow receiveShadow position={[0, CARD_THICKNESS / 2, 0]}>
         <boxGeometry args={[CARD_W, CARD_THICKNESS, CARD_H]} />
         <meshPhysicalMaterial
@@ -203,6 +210,9 @@ export function Card3D({
           clearcoat={flat ? 0 : 0.6}
           clearcoatRoughness={0.3}
           sheen={0.3}
+          emissiveMap={flat ? texture : undefined}
+          emissive={flat ? "#ffffff" : "#000000"}
+          emissiveIntensity={flat ? 0.5 : 0}
         />
       </mesh>
     </group>

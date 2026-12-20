@@ -145,7 +145,7 @@ export function Stage() {
   const st = view?.state;
   if (!st) return null;
   return (
-    <group position={[0, 0.885, 0.05]} scale={0.36}>
+    <group position={[0, 0.885, -0.12]} scale={0.46}>
       <BlackjackScene3D
         key={view.seq}
         chips={false}
