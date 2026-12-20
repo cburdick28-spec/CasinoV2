@@ -20,6 +20,8 @@ export interface WalkState {
   /** Set by touch controls: -1..1 move vector in player space (x = strafe, y = forward). */
   touchMove: { x: number; y: number };
   fps: number;
+  /** Third-person camera (toggle with F). */
+  third: boolean;
 }
 
 let state: WalkState = {
@@ -32,6 +34,7 @@ let state: WalkState = {
   engaged: false,
   touchMove: { x: 0, y: 0 },
   fps: 0,
+  third: false,
 };
 
 const listeners = new Set<() => void>();
@@ -79,4 +82,8 @@ export function resetWalkState() {
     touchMove: { x: 0, y: 0 },
   };
   listeners.forEach((l) => l());
+}
+
+export function toggleThirdPerson() {
+  patchWalkState({ third: !state.third }, true);
 }

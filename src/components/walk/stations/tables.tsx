@@ -48,8 +48,8 @@ function tableHalf(k: Kit, rx: number, rz: number, felt: string, rim: string, tr
 
 /* ------------------------------ BLACKJACK ------------------------------ */
 
-const bjTable = () =>
-  kitCache("bj-table", (k) => {
+const bjTable = (seated = false) =>
+  kitCache(seated ? "bj-table-seated" : "bj-table", (k) => {
     k.at([0, 0, -0.45], null, null, () => {
       tableHalf(k, 1.2, 1.05, "#1f8a57", C.crimson, C.gold, "#7d1f34");
       for (let i = 0; i < 5; i++) {
@@ -57,14 +57,18 @@ const bjTable = () =>
         const x = Math.sin(a) * 0.74;
         const z = Math.cos(a) * 0.74;
         flatRing(k, x, Y + 0.002, z, 0.1, C.gold, 0.008);
+        // Seated: the Stage deals real cards into the middle seats, so their decorative cards and chips would poke through.
+        if (seated && i >= 1 && i <= 3) continue;
         flatCard(k, x * 0.82 - 0.03, Y + 0.002, z * 0.82, a, i % 2 ? "h" : "s");
         flatCard(k, x * 0.82 + 0.035, Y + 0.011, z * 0.82 - 0.02, a + 0.15, i === 2 ? "d" : "c");
         chipStack(k, x * 1.17, Y, z * 1.12, [C.red, C.red, C.paper, C.blue, C.blue].slice(0, 2 + (i % 4)));
         chipStack(k, x * 1.17 + 0.07, Y, z * 1.12, [C.gold, C.gold, C.gold].slice(0, 1 + ((i + 1) % 3)));
       }
       k.tor(0.48, 0.006, C.gold, [0, Y + 0.002, 0], { rot: [Math.PI / 2, 0, 0.45], scale: [1, 1, 0.3], arc: Math.PI - 0.9 });
-      flatCard(k, -0.06, Y + 0.002, 0.14, 0.05, "back");
-      flatCard(k, 0.06, Y + 0.002, 0.14, -0.05, "s");
+      if (!seated) {
+        flatCard(k, -0.06, Y + 0.002, 0.14, 0.05, "back");
+        flatCard(k, 0.06, Y + 0.002, 0.14, -0.05, "s");
+      }
       k.box(0.17, 0.12, 0.12, C.ink, [0.62, Y + 0.06, 0.2], { r: 0.02, rot: [0, -0.3, 0] });
       k.box(0.12, 0.012, 0.1, C.orange, [0.62, Y + 0.126, 0.2], { rot: [0, -0.3, 0] });
       // dealer's chip tray
@@ -91,7 +95,7 @@ export function Blackjack() {
   const seated = useSeated("blackjack"); // the big floating showcase cards would block the seated view
   return (
     <>
-      <KitMeshes built={bjTable()} />
+      <KitMeshes built={bjTable(seated)} />
       {!seated && (
         <Bob amp={0.04} speed={1.3} position={[0, Y + 0.45, -0.4]}>
           <KitMeshes built={bjCards()} />

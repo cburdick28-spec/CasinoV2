@@ -7,8 +7,8 @@ import { EYE_HEIGHT, roomAt, stationBySlug } from "./world";
 import { getFocus, leaveFocus } from "./inworld";
 import { GAME_MODULES } from "./games";
 import { dispatchKey, stepBet } from "./games/bridge";
-import { moveCircle, nearestStation, nearestValidPosition } from "./collision";
-import { getWalkState, patchWalkState } from "./state";
+import { isValidPosition, moveCircle, nearestStation, nearestValidPosition } from "./collision";
+import { getWalkState, patchWalkState, toggleThirdPerson } from "./state";
 
 declare global {
   interface Window {
@@ -66,6 +66,8 @@ const _m = new Matrix4();
 const _qPlayer = new Quaternion();
 const _qFocus = new Quaternion();
 const _euler = new Euler(0, 0, 0, "YXZ");
+const THIRD_DISTANCE = 2.6; // m behind the head in third person
+const THIRD_HEAD = 1.5; // m, the point the third-person camera orbits
 const FOCUS_RATE = 5.5; // 1/s, how quickly the camera glides into / out of the machine
 
 const clampPitch = (p: number) => Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, p));
@@ -97,6 +99,7 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     wyaw: NaN,
     wpitch: NaN,
     focusMix: 0,
+    thirdMix: 0,
     lastFocus: null as { x: number; z: number; yaw: number; eye: [number, number, number]; target: [number, number, number] } | null,
     keys: { f: false, b: false, l: false, r: false, sprint: false },
     reducedMotion: false,
@@ -167,6 +170,7 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
         const near = getWalkState().near;
         if (near) onInteractRef.current(near);
       }
+      if (e.code === "KeyF" && !e.repeat) toggleThirdPerson();
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const dir = MOVE_KEYS[e.code];
@@ -407,6 +411,26 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     const cam = three.camera;
     cam.position.set(s.x, EYE_HEIGHT + bob, s.z);
     cam.rotation.set(s.pitch, s.yaw + Math.PI, 0);
+
+    // Third person: orbit behind the head along the view direction, pulled in so it never ends up inside a wall.
+    const wantThird = getWalkState().third && !focusSlug;
+    s.thirdMix += ((wantThird ? 1 : 0) - s.thirdMix) * (1 - Math.exp(-9 * dt));
+    if (s.thirdMix < 0.001) s.thirdMix = 0;
+    if (s.thirdMix > 0) {
+      const cp = Math.cos(s.pitch);
+      const lx = Math.sin(s.yaw) * cp;
+      const ly = Math.sin(s.pitch);
+      const lz = Math.cos(s.yaw) * cp;
+      let dist = THIRD_DISTANCE;
+      while (dist > 0.4 && !isValidPosition(s.x - lx * dist, s.z - lz * dist, 0.25)) dist -= 0.25;
+      const e = s.thirdMix * s.thirdMix * (3 - 2 * s.thirdMix);
+      const ty = Math.max(0.35, THIRD_HEAD - ly * dist);
+      cam.position.set(
+        s.x - lx * dist * e,
+        EYE_HEIGHT + bob + (ty - EYE_HEIGHT - bob) * e,
+        s.z - lz * dist * e,
+      );
+    }
 
     // Glide into (or back out of) the framed shot of an in-world game. The mix is a damped
     // approach, so it is frame-rate independent; the player's own pose is never modified.

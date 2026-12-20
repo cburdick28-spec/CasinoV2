@@ -140,6 +140,22 @@ export function Controller() {
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
 /** The existing 3D table scene, shrunk onto the station's half-moon table. Station-local coordinates. */
+/** The wager as a small chip stack beside the hand (never under the cards). */
+function BetChips({ bet, x }: { bet: number; x: number }) {
+  const n = Math.min(8, Math.max(1, Math.ceil(Math.log10(bet + 1) * 2)));
+  const color = bet >= 1000 ? "#1a1a22" : bet >= 100 ? "#2f8fd8" : bet >= 25 ? "#3fa66b" : "#c1273a";
+  return (
+    <group position={[x + 0.95, 0.02, 1.25]}>
+      {Array.from({ length: n }, (_, i) => (
+        <mesh key={i} position={[0, 0.02 + i * 0.045, 0]}>
+          <cylinderGeometry args={[0.18, 0.18, 0.045, 24]} />
+          <meshStandardMaterial color={i % 2 ? "#f4efe2" : color} roughness={0.4} metalness={0.1} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 export function Stage() {
   const view = useGameView<View>();
   const st = view?.state;
@@ -154,6 +170,9 @@ export function Stage() {
         hands={st.hands.map((h) => h.cards)}
         activeHandIndex={st.active ? st.current : undefined}
       />
+      {st.hands.map((h, i) => (
+        <BetChips key={i} bet={h.bet} x={(i - (st.hands.length - 1) / 2) * (st.hands.length > 1 ? 1.8 : 0)} />
+      ))}
     </group>
   );
 }

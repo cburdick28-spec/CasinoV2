@@ -8,7 +8,7 @@ import { GAMES } from "@/lib/gameList";
 import { useUser } from "@/lib/UserContext";
 import Minimap from "./Minimap";
 import { usePlayers } from "./online/presence";
-import { getWalkState, patchWalkState, useWalkState } from "./state";
+import { getWalkState, patchWalkState, toggleThirdPerson, useWalkState } from "./state";
 import { ROOMS, SPAWN, type RoomId } from "./world";
 
 const GOLD = "#ffd54a";
@@ -299,6 +299,15 @@ export default function HUD({
             {"\u{1F9D1}"} Avatar
           </button>
         )}
+        <button
+          type="button"
+          style={{ ...iconBtn, width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 700 }}
+          onClick={toggleThirdPerson}
+          aria-label="Toggle third-person view"
+          title="Third-person view (F)"
+        >
+          {walk.third ? "1st person" : "3rd person"}{touch ? "" : " (F)"}
+        </button>
         {user && (
           <span style={{ ...CARD, borderRadius: 18, height: 36, padding: "0 12px", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }} title="Players in the casino right now">
             <span aria-hidden style={{ width: 8, height: 8, borderRadius: "50%", background: "#3fd07a" }} />
@@ -439,6 +448,8 @@ export default function HUD({
                 <span>Sprint</span>
                 <span className="justify-self-start"><Key>E</Key></span>
                 <span>Interact / play</span>
+                <span className="justify-self-start"><Key>F</Key></span>
+                <span>Third-person view</span>
                 {!touch && <span className="justify-self-start"><Key>M</Key></span>}
                 {!touch && <span>Map</span>}
                 <span className="justify-self-start"><Key>Esc</Key></span>

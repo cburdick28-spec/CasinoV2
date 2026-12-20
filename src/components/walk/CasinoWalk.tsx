@@ -16,6 +16,7 @@ import { dispatchKey } from "./games/bridge";
 import { isInWorldGame } from "./games";
 import { ActiveController, ActiveStage } from "./games/ActiveGame";
 import RemotePlayers from "./online/RemotePlayers";
+import LocalAvatar from "./online/LocalAvatar";
 import AvatarEditor from "./online/AvatarEditor";
 import { usePresenceSync } from "./online/presence";
 import { useUser } from "@/lib/UserContext";
@@ -90,6 +91,7 @@ export default function CasinoWalk() {
           <Stations />
           <ActiveStage />
           <RemotePlayers />
+          <LocalAvatar />
         </Suspense>
         <PlayerController onInteract={onInteract} />
         <EffectComposer multisampling={0}>

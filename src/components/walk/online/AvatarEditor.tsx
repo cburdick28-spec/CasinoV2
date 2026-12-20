@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { CLOTHING, DEFAULT_AVATAR, HAIR_COLORS, HAIR_STYLES, HATS, SKIN_TONES, sanitizeAvatar, type AvatarConfig } from "@/lib/avatar";
 
+import { AVATAR_SAVED_EVENT } from "./LocalAvatar";
+
 const GOLD = "#f2c14e";
 
 /** Flat SVG preview so the editor needs no second WebGL canvas. */
@@ -137,6 +139,7 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
     try {
       const r = await fetch("/api/avatar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ avatar: a }) });
       if (!r.ok) throw new Error();
+      window.dispatchEvent(new CustomEvent(AVATAR_SAVED_EVENT, { detail: a }));
       onClose();
     } catch {
       setState("error");
