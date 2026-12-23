@@ -1,60 +1,82 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CLOTHING, DEFAULT_AVATAR, HAIR_COLORS, HAIR_STYLES, HATS, SKIN_TONES, sanitizeAvatar, type AvatarConfig } from "@/lib/avatar";
-
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { useUser } from "@/lib/UserContext";
+import {
+  CLOTHING,
+  DEFAULT_AVATAR,
+  HAIR_COLORS,
+  ITEM_BY_ID,
+  RARITY_COLOR,
+  SKIN_TONES,
+  SLOTS,
+  itemsFor,
+  rarityOf,
+  sanitizeAvatar,
+  unownedEquipped,
+  type AvatarConfig,
+  type ShopItem,
+  type Slot,
+} from "@/lib/avatar";
+import Avatar3D from "./Avatar3D";
 import { AVATAR_SAVED_EVENT } from "./LocalAvatar";
 
 const GOLD = "#f2c14e";
+/** Turntable state shared between the drag handlers (DOM) and the preview's frame loop (a separate React tree). */
+const spin = { yaw: 0.45, dragging: false };
+type Tab = Slot | "body";
+const TABS: { id: Tab; label: string }[] = [{ id: "body", label: "Body" }, ...SLOTS.map((s) => ({ id: s.slot as Tab, label: s.label }))];
+const HEAD_TABS: Tab[] = ["hairStyle", "hat", "glasses", "neck"];
+const money = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n.toLocaleString());
 
-/** Flat SVG preview so the editor needs no second WebGL canvas. */
-function Preview({ a }: { a: AvatarConfig }) {
+/** Turntable preview: drag to spin, it eases toward the head when you browse head items. */
+function Preview3D({ config, closeUp }: { config: AvatarConfig; closeUp: boolean }) {
   return (
-    <svg viewBox="0 0 120 200" width={120} height={200} aria-label="Avatar preview">
-      <rect x="38" y="112" width="18" height="72" rx="9" fill={a.pants} />
-      <rect x="64" y="112" width="18" height="72" rx="9" fill={a.pants} />
-      <rect x="36" y="180" width="22" height="9" rx="4" fill="#17131a" />
-      <rect x="62" y="180" width="22" height="9" rx="4" fill="#17131a" />
-      <rect x="30" y="58" width="60" height="64" rx="26" fill={a.shirt} />
-      <rect x="16" y="62" width="14" height="52" rx="7" fill={a.shirt} />
-      <rect x="90" y="62" width="14" height="52" rx="7" fill={a.shirt} />
-      <circle cx="23" cy="118" r="8" fill={a.skin} />
-      <circle cx="97" cy="118" r="8" fill={a.skin} />
-      <rect x="53" y="48" width="14" height="16" fill={a.skin} />
-      {a.hairStyle === 2 && <rect x="36" y="22" width="48" height="52" rx="22" fill={a.hair} />}
-      <circle cx="60" cy="38" r="24" fill={a.skin} />
-      <circle cx="51" cy="40" r="3" fill="#14141c" />
-      <circle cx="69" cy="40" r="3" fill="#14141c" />
-      {a.hairStyle === 1 && <path d="M36 36 A24 24 0 0 1 84 36 L84 30 A24 24 0 0 0 36 30 Z" fill={a.hair} />}
-      {a.hairStyle === 1 && <path d="M36 38 A24 24 0 0 1 84 38 Q60 20 36 38Z" fill={a.hair} />}
-      {a.hairStyle === 2 && <path d="M35 40 A25 25 0 0 1 85 40 Q60 18 35 40Z" fill={a.hair} />}
-      {a.hairStyle === 3 && [40, 50, 60, 70, 80].map((x) => <polygon key={x} points={`${x - 6},24 ${x},4 ${x + 6},24`} fill={a.hair} />)}
-      {a.hat === 1 && (
-        <g>
-          <rect x="30" y="18" width="60" height="6" rx="3" fill="#14141c" />
-          <rect x="42" y="-8" width="36" height="28" rx="3" fill="#14141c" />
-          <rect x="42" y="10" width="36" height="6" fill="#c1273a" />
-        </g>
-      )}
-      {a.hat === 2 && (
-        <g>
-          <path d="M36 28 A24 22 0 0 1 84 28Z" fill={a.shirt} />
-          <rect x="52" y="24" width="40" height="6" rx="3" fill={a.shirt} />
-        </g>
-      )}
-      {a.hat === 3 && (
-        <g fill={GOLD}>
-          <polygon points="38,22 38,2 49,12 60,-2 71,12 82,2 82,22" />
-        </g>
-      )}
-    </svg>
+    <Canvas camera={{ fov: 32, position: [0, 1.0, 4.1] }} dpr={[1, 1.75]} gl={{ antialias: true }} style={{ touchAction: "none" }}>
+      <color attach="background" args={["#1b1226"]} />
+      <hemisphereLight args={["#ffe9c9", "#2a1a3a", 1.1]} />
+      <directionalLight position={[2.5, 4, 3]} intensity={2.2} />
+      <directionalLight position={[-3, 2, -2]} intensity={1.1} color="#8fb4ff" />
+      <pointLight position={[0, 0.5, 1.6]} intensity={2} color="#ffd27a" distance={5} />
+      <Rig closeUp={closeUp}>
+        <Avatar3D config={config} />
+      </Rig>
+      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[0.9, 48]} />
+        <meshStandardMaterial color="#2d1d3f" roughness={0.5} metalness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.88, 0.93, 64]} />
+        <meshBasicMaterial color={GOLD} />
+      </mesh>
+    </Canvas>
   );
 }
 
-function Swatches({ label, colors, value, onPick }: { label: string; colors: string[]; value: string; onPick: (c: string) => void }) {
+function Rig({ closeUp, children }: { closeUp: boolean; children: React.ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const look = useRef(new THREE.Vector3(0, 0.92, 0));
+  useFrame(({ camera }, dt) => {
+    if (!spin.dragging) spin.yaw += dt * 0.5;
+    if (g.current) g.current.rotation.y = spin.yaw;
+    const k = 1 - Math.exp(-dt * 5);
+    const tx = closeUp ? 1.55 : 0.92;
+    const tz = closeUp ? 2.1 : 4.1;
+    const ty = closeUp ? 1.62 : 1.0;
+    camera.position.y += (ty - camera.position.y) * k;
+    camera.position.z += (tz - camera.position.z) * k;
+    look.current.y += (tx - look.current.y) * k;
+    camera.lookAt(look.current);
+  });
+  return <group ref={g}>{children}</group>;
+}
+
+function Swatches({ colors, value, onPick, label }: { colors: string[]; value: string; onPick: (c: string) => void; label: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <span style={{ width: 54, fontSize: 12, opacity: 0.75 }}>{label}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+      <span style={{ width: 56, fontSize: 12, opacity: 0.75 }}>{label}</span>
       {colors.map((c) => (
         <button
           key={c}
@@ -66,9 +88,9 @@ function Swatches({ label, colors, value, onPick }: { label: string; colors: str
             height: 24,
             borderRadius: "50%",
             background: c,
-            border: value === c ? `2.5px solid ${GOLD}` : "2px solid rgba(255,255,255,0.25)",
-            cursor: "pointer",
             padding: 0,
+            cursor: "pointer",
+            border: value === c ? `2.5px solid ${GOLD}` : "2px solid rgba(255,255,255,0.25)",
           }}
         />
       ))}
@@ -76,53 +98,39 @@ function Swatches({ label, colors, value, onPick }: { label: string; colors: str
   );
 }
 
-function Chips({ label, items, value, onPick }: { label: string; items: string[]; value: number; onPick: (i: number) => void }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-      <span style={{ width: 54, fontSize: 12, opacity: 0.75 }}>{label}</span>
-      {items.map((t, i) => (
-        <button
-          key={t}
-          type="button"
-          onClick={() => onPick(i)}
-          style={{
-            padding: "4px 10px",
-            borderRadius: 14,
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: "pointer",
-            border: "1px solid rgba(255,255,255,0.2)",
-            background: value === i ? GOLD : "rgba(255,255,255,0.08)",
-            color: value === i ? "#1a1230" : "#f5ecd8",
-          }}
-        >
-          {t}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export default function AvatarEditor({ onClose }: { onClose: () => void }) {
+  const { refresh } = useUser();
   const [a, setA] = useState<AvatarConfig>(DEFAULT_AVATAR);
-  const [state, setState] = useState<"loading" | "idle" | "saving" | "error">("loading");
+  const [owned, setOwned] = useState<Set<string>>(new Set());
+  const [balance, setBalance] = useState<number | null>(null);
+  const [tab, setTab] = useState<Tab>("body");
+  const [status, setStatus] = useState<"loading" | "idle" | "saving">("loading");
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [buying, setBuying] = useState<string | null>(null);
+  const drag = useRef<{ x: number } | null>(null);
 
   useEffect(() => {
     let live = true;
-    fetch("/api/avatar")
+    fetch("/api/shop", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!live) return;
-        if (d?.avatar) setA(sanitizeAvatar(d.avatar));
-        setState("idle");
+        if (d) {
+          setOwned(new Set<string>(d.owned));
+          setBalance(d.money);
+          setA(sanitizeAvatar(d.avatar));
+        } else setNotice({ text: "Log in to customize your avatar.", bad: true });
+        setStatus("idle");
       })
-      .catch(() => live && setState("idle"));
+      .catch(() => live && setStatus("idle"));
     return () => {
       live = false;
     };
   }, []);
 
   useEffect(() => {
+    // Debug hook (same spirit as window.__casino on /floor?debug=1) so screenshots can freeze the turntable.
+    if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { __avatarSpin?: typeof spin }).__avatarSpin = spin;
     if (document.pointerLockElement) document.exitPointerLock();
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "Escape") onClose();
@@ -132,73 +140,208 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const set = <K extends keyof AvatarConfig>(k: K, v: AvatarConfig[K]) => setA((p) => ({ ...p, [k]: v }));
+  const set = useCallback(<K extends keyof AvatarConfig>(k: K, v: AvatarConfig[K]) => setA((p) => ({ ...p, [k]: v })), []);
+  const isOwned = (it: ShopItem) => it.price === 0 || owned.has(it.id);
+  const missing = useMemo(() => unownedEquipped(a, owned), [a, owned]);
+  const total = missing.reduce((n, it) => n + it.price, 0);
 
-  const save = async () => {
-    setState("saving");
+  const buy = async (it: ShopItem) => {
+    setBuying(it.id);
+    setNotice(null);
     try {
-      const r = await fetch("/api/avatar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ avatar: a }) });
-      if (!r.ok) throw new Error();
-      window.dispatchEvent(new CustomEvent(AVATAR_SAVED_EVENT, { detail: a }));
-      onClose();
-    } catch {
-      setState("error");
+      const r = await fetch("/api/shop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: it.id }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || "Purchase failed");
+      setOwned(new Set<string>(d.owned));
+      setBalance(d.money);
+      set(it.slot, it.id);
+      setNotice({ text: `Bought ${it.name}!` });
+      void refresh();
+    } catch (e) {
+      setNotice({ text: e instanceof Error ? e.message : "Purchase failed", bad: true });
+    } finally {
+      setBuying(null);
     }
   };
 
+  const save = async () => {
+    setStatus("saving");
+    try {
+      const r = await fetch("/api/avatar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ avatar: a }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || "Could not save");
+      window.dispatchEvent(new CustomEvent(AVATAR_SAVED_EVENT, { detail: d.avatar }));
+      onClose();
+    } catch (e) {
+      setNotice({ text: e instanceof Error ? e.message : "Could not save", bad: true });
+      setStatus("idle");
+    }
+  };
+
+  const items = tab === "body" ? [] : itemsFor(tab);
+  const slotTab = tab === "body" ? null : tab;
+
   return (
-    <div
-      data-avatar-editor
-      className="absolute inset-0 z-40 flex items-center justify-center"
-      style={{ background: "rgba(10,6,14,0.7)", pointerEvents: "auto" }}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <div data-avatar-editor className="absolute inset-0 z-40 flex items-center justify-center" style={{ background: "rgba(10,6,14,0.72)", pointerEvents: "auto" }} onPointerDown={(e) => e.stopPropagation()}>
       <div
         style={{
-          background: "rgba(28,18,34,0.96)",
+          background: "rgba(28,18,34,0.97)",
           border: `1px solid ${GOLD}`,
           borderRadius: 16,
-          padding: 18,
+          padding: 14,
           display: "flex",
-          gap: 20,
+          gap: 16,
           color: "#f5ecd8",
-          maxWidth: "94%",
-          maxHeight: "92%",
-          overflowY: "auto",
-          flexWrap: "wrap",
-          justifyContent: "center",
+          width: "min(920px, 96%)",
+          height: "min(580px, 94%)",
+          overflow: "hidden",
         }}
+        className="avatar-shop"
       >
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, paddingTop: 14 }}>
-          <Preview a={a} />
-          <button type="button" onClick={() => setA(DEFAULT_AVATAR)} style={{ fontSize: 12, opacity: 0.7, background: "none", border: "none", color: "inherit", cursor: "pointer" }}>
-            Reset
-          </button>
+        {/* preview */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: "0 0 270px", minWidth: 0 }} className="avatar-shop-preview">
+          <div
+            style={{ flex: 1, minHeight: 200, borderRadius: 12, overflow: "hidden", cursor: "grab", border: "1px solid rgba(255,255,255,0.12)" }}
+            onPointerDown={(e) => {
+              drag.current = { x: e.clientX };
+              spin.dragging = true;
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!drag.current) return;
+              spin.yaw += (e.clientX - drag.current.x) * 0.012;
+              drag.current.x = e.clientX;
+            }}
+            onPointerUp={() => {
+              drag.current = null;
+              spin.dragging = false;
+            }}
+          >
+            <Preview3D config={a} closeUp={HEAD_TABS.includes(tab)} />
+          </div>
+          <div style={{ fontSize: 11, opacity: 0.6, textAlign: "center" }}>Drag to rotate</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
+            <span style={{ opacity: 0.75 }}>Your balance</span>
+            <b style={{ color: GOLD }}>{balance === null ? "…" : `$${money(balance)}`}</b>
+          </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 260 }}>
-          <div style={{ fontWeight: 800, fontSize: 16, color: GOLD }}>Your avatar</div>
-          <Swatches label="Skin" colors={SKIN_TONES} value={a.skin} onPick={(c) => set("skin", c)} />
-          <Swatches label="Shirt" colors={CLOTHING} value={a.shirt} onPick={(c) => set("shirt", c)} />
-          <Swatches label="Pants" colors={CLOTHING} value={a.pants} onPick={(c) => set("pants", c)} />
-          <Chips label="Hair" items={HAIR_STYLES} value={a.hairStyle} onPick={(i) => set("hairStyle", i)} />
-          <Swatches label="Colour" colors={HAIR_COLORS} value={a.hair} onPick={(c) => set("hair", c)} />
-          <Chips label="Hat" items={HATS} value={a.hat} onPick={(i) => set("hat", i)} />
-          {state === "error" && <div style={{ color: "#ff8a8a", fontSize: 12 }}>Could not save. Are you logged in?</div>}
-          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+
+        {/* shop */}
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ fontWeight: 800, fontSize: 17, color: GOLD }}>Avatar shop</div>
+            <button type="button" onClick={() => setA(DEFAULT_AVATAR)} style={{ fontSize: 12, opacity: 0.7, background: "none", border: "none", color: "inherit", cursor: "pointer" }}>
+              Reset outfit
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: 14,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  background: tab === t.id ? GOLD : "rgba(255,255,255,0.08)",
+                  color: tab === t.id ? "#1a1230" : "#f5ecd8",
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ overflowY: "auto", minHeight: 0, flex: 1, display: "flex", flexDirection: "column", gap: 10, paddingRight: 2 }}>
+            {tab === "body" && <Swatches label="Skin" colors={SKIN_TONES} value={a.skin} onPick={(c) => set("skin", c)} />}
+            {tab === "hairStyle" && <Swatches label="Colour" colors={HAIR_COLORS} value={a.hair} onPick={(c) => set("hair", c)} />}
+            {(tab === "top" || tab === "hat") && <Swatches label={tab === "hat" ? "Cap colour" : "Colour"} colors={CLOTHING} value={a.shirt} onPick={(c) => set("shirt", c)} />}
+            {tab === "bottom" && <Swatches label="Colour" colors={CLOTHING} value={a.pants} onPick={(c) => set("pants", c)} />}
+            {tab === "body" && <div style={{ fontSize: 12, opacity: 0.65 }}>Pick a skin tone, then browse the tabs for clothes and accessories. Free starter items are unlocked; everything else is bought with your winnings.</div>}
+
+            {slotTab && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: 8 }}>
+                {items.map((it) => {
+                  const equipped = a[it.slot] === it.id;
+                  const have = isOwned(it);
+                  const col = RARITY_COLOR[rarityOf(it.price)];
+                  const afford = balance !== null && balance >= it.price;
+                  return (
+                    <div
+                      key={it.id}
+                      onClick={() => set(it.slot, it.id)}
+                      style={{
+                        borderRadius: 10,
+                        padding: "8px 8px 8px",
+                        cursor: "pointer",
+                        background: equipped ? "rgba(242,193,78,0.14)" : "rgba(255,255,255,0.06)",
+                        border: equipped ? `2px solid ${GOLD}` : `1px solid ${col}55`,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.15 }}>{it.name}</div>
+                      <div style={{ fontSize: 11, color: col, fontWeight: 700, textTransform: "capitalize" }}>{rarityOf(it.price)}</div>
+                      {have ? (
+                        <div style={{ fontSize: 12, opacity: 0.8 }}>{equipped ? "Wearing" : it.price === 0 ? "Free" : "Owned"}</div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!afford || buying === it.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void buy(it);
+                          }}
+                          style={{
+                            padding: "4px 6px",
+                            borderRadius: 8,
+                            border: "none",
+                            fontWeight: 800,
+                            fontSize: 12,
+                            cursor: afford ? "pointer" : "not-allowed",
+                            background: afford ? GOLD : "rgba(255,255,255,0.12)",
+                            color: afford ? "#1a1230" : "#f5ecd899",
+                          }}
+                        >
+                          {buying === it.id ? "Buying…" : `Buy $${money(it.price)}`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {notice && <div style={{ fontSize: 12, color: notice.bad ? "#ff8a8a" : "#7be0a1" }}>{notice.text}</div>}
+          {missing.length > 0 && (
+            <div style={{ fontSize: 12, color: "#ffd88a" }}>
+              Trying on {missing.map((m) => ITEM_BY_ID[m.id].name).join(", ")}. Buy {missing.length > 1 ? "them" : "it"} (${money(total)}) to keep it.
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
               onClick={save}
-              disabled={state === "saving" || state === "loading"}
-              style={{ flex: 1, padding: "8px 14px", borderRadius: 18, fontWeight: 800, border: "none", cursor: "pointer", background: GOLD, color: "#1a1230", opacity: state === "saving" ? 0.6 : 1 }}
+              disabled={status !== "idle" || missing.length > 0}
+              style={{ flex: 1, padding: "9px 14px", borderRadius: 18, fontWeight: 800, border: "none", cursor: missing.length ? "not-allowed" : "pointer", background: GOLD, color: "#1a1230", opacity: status !== "idle" || missing.length > 0 ? 0.5 : 1 }}
             >
-              {state === "saving" ? "Saving..." : "Save"}
+              {status === "saving" ? "Saving…" : "Save outfit"}
             </button>
-            <button type="button" onClick={onClose} style={{ padding: "8px 14px", borderRadius: 18, fontWeight: 700, cursor: "pointer", border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "inherit" }}>
+            <button type="button" onClick={onClose} style={{ padding: "9px 14px", borderRadius: 18, fontWeight: 700, cursor: "pointer", border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "inherit" }}>
               Close
             </button>
           </div>
         </div>
       </div>
+      <style>{`@media (max-width: 720px), (max-height: 520px) { .avatar-shop { flex-direction: row !important; padding: 8px !important; gap: 8px !important; } .avatar-shop-preview { flex: 0 0 34% !important; } }`}</style>
     </div>
   );
 }

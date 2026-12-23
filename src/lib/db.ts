@@ -75,6 +75,12 @@ const SCHEMA = [
     value TEXT NOT NULL
   )`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT ''`,
+  `CREATE TABLE IF NOT EXISTS avatar_items (
+    user_id INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    acquired_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, item_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS presence (
     user_id INTEGER PRIMARY KEY,
     x DOUBLE PRECISION NOT NULL,

@@ -296,7 +296,7 @@ export default function HUD({
         </button>
         {user && onAvatar && (
           <button type="button" style={{ ...iconBtn, width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 700 }} onClick={onAvatar} aria-label="Customize avatar" title="Customize avatar">
-            {"\u{1F9D1}"} Avatar
+            {"\u{1F9D1}"} Avatar shop
           </button>
         )}
         <button
