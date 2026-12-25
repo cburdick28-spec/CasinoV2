@@ -6,7 +6,9 @@ import * as THREE from "three";
 import { useUser } from "@/lib/UserContext";
 import {
   CLOTHING,
+  CATALOG,
   DEFAULT_AVATAR,
+  type Deal,
   HAIR_COLORS,
   ITEM_BY_ID,
   RARITY_COLOR,
@@ -26,8 +28,8 @@ import { AVATAR_SAVED_EVENT } from "./LocalAvatar";
 const GOLD = "#f2c14e";
 /** Turntable state shared between the drag handlers (DOM) and the preview's frame loop (a separate React tree). */
 const spin = { yaw: 0.45, dragging: false };
-type Tab = Slot | "body";
-const TABS: { id: Tab; label: string }[] = [{ id: "body", label: "Body" }, ...SLOTS.map((s) => ({ id: s.slot as Tab, label: s.label }))];
+type Tab = Slot | "body" | "deals";
+const TABS: { id: Tab; label: string }[] = [{ id: "body", label: "Body" }, { id: "deals", label: "Daily deals" }, ...SLOTS.map((s) => ({ id: s.slot as Tab, label: s.label }))];
 const HEAD_TABS: Tab[] = ["hairStyle", "hat", "glasses", "neck"];
 const money = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n.toLocaleString());
 
@@ -107,6 +109,9 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<"loading" | "idle" | "saving">("loading");
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
+  const [deals, setDeals] = useState<Deal[]>([]);
+  const [endsAt, setEndsAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const drag = useRef<{ x: number } | null>(null);
 
   useEffect(() => {
@@ -119,6 +124,8 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
           setOwned(new Set<string>(d.owned));
           setBalance(d.money);
           setA(sanitizeAvatar(d.avatar));
+          setDeals(d.deals ?? []);
+          setEndsAt(d.dealsEndAt ?? 0);
         } else setNotice({ text: "Log in to customize your avatar.", bad: true });
         setStatus("idle");
       })
@@ -126,6 +133,11 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -142,16 +154,26 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
 
   const set = useCallback(<K extends keyof AvatarConfig>(k: K, v: AvatarConfig[K]) => setA((p) => ({ ...p, [k]: v })), []);
   const isOwned = (it: ShopItem) => it.price === 0 || owned.has(it.id);
+  const dealById = useMemo(() => new Map(deals.map((d) => [d.id, d])), [deals]);
+  const priceOf = (it: ShopItem) => dealById.get(it.id)?.price ?? it.price;
   const missing = useMemo(() => unownedEquipped(a, owned), [a, owned]);
-  const total = missing.reduce((n, it) => n + it.price, 0);
+  const total = missing.reduce((n, it) => n + priceOf(it), 0);
+  const left = Math.max(0, endsAt - now);
+  const resetsIn = `${Math.floor(left / 3_600_000)}h ${Math.floor((left % 3_600_000) / 60_000)}m`;
 
   const buy = async (it: ShopItem) => {
     setBuying(it.id);
     setNotice(null);
     try {
-      const r = await fetch("/api/shop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: it.id }) });
+      const r = await fetch("/api/shop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: it.id, price: priceOf(it) }) });
       const d = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(d?.error || "Purchase failed");
+      if (!r.ok) {
+        if (d?.deals) {
+          setDeals(d.deals);
+          setEndsAt(d.dealsEndAt ?? 0);
+        }
+        throw new Error(d?.error || "Purchase failed");
+      }
       setOwned(new Set<string>(d.owned));
       setBalance(d.money);
       set(it.slot, it.id);
@@ -178,8 +200,8 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const items = tab === "body" ? [] : itemsFor(tab);
-  const slotTab = tab === "body" ? null : tab;
+  const items: ShopItem[] = tab === "body" ? [] : tab === "deals" ? deals.map((d) => CATALOG.find((c) => c.id === d.id)!).filter(Boolean) : itemsFor(tab);
+  const gridTab = tab !== "body";
 
   return (
     <div data-avatar-editor className="absolute inset-0 z-40 flex items-center justify-center" style={{ background: "rgba(10,6,14,0.72)", pointerEvents: "auto" }} onPointerDown={(e) => e.stopPropagation()}>
@@ -265,13 +287,16 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
             {tab === "bottom" && <Swatches label="Colour" colors={CLOTHING} value={a.pants} onPick={(c) => set("pants", c)} />}
             {tab === "body" && <div style={{ fontSize: 12, opacity: 0.65 }}>Pick a skin tone, then browse the tabs for clothes and accessories. Free starter items are unlocked; everything else is bought with your winnings.</div>}
 
-            {slotTab && (
+            {tab === "deals" && <div style={{ fontSize: 12, color: "#ffd88a" }}>Four items are discounted every day. New deals in {resetsIn}.</div>}
+            {gridTab && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))", gap: 8 }}>
                 {items.map((it) => {
                   const equipped = a[it.slot] === it.id;
                   const have = isOwned(it);
                   const col = RARITY_COLOR[rarityOf(it.price)];
-                  const afford = balance !== null && balance >= it.price;
+                  const price = priceOf(it);
+                  const deal = dealById.get(it.id);
+                  const afford = balance !== null && balance >= price;
                   return (
                     <div
                       key={it.id}
@@ -288,7 +313,12 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.15 }}>{it.name}</div>
-                      <div style={{ fontSize: 11, color: col, fontWeight: 700, textTransform: "capitalize" }}>{rarityOf(it.price)}</div>
+                      <div style={{ fontSize: 11, color: col, fontWeight: 700, textTransform: "capitalize", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                        {rarityOf(it.price)}
+                        {deal && !have && (
+                          <span style={{ background: "#e0243a", color: "#fff", borderRadius: 6, padding: "0 5px", fontSize: 10 }}>-{Math.round(deal.off * 100)}%</span>
+                        )}
+                      </div>
                       {have ? (
                         <div style={{ fontSize: 12, opacity: 0.8 }}>{equipped ? "Wearing" : it.price === 0 ? "Free" : "Owned"}</div>
                       ) : (
@@ -310,7 +340,12 @@ export default function AvatarEditor({ onClose }: { onClose: () => void }) {
                             color: afford ? "#1a1230" : "#f5ecd899",
                           }}
                         >
-                          {buying === it.id ? "Buying…" : `Buy $${money(it.price)}`}
+                          {buying === it.id ? "Buying…" : (
+                            <>
+                              {deal && <s style={{ opacity: 0.55, marginRight: 5, fontWeight: 600 }}>${money(it.price)}</s>}
+                              Buy ${money(price)}
+                            </>
+                          )}
                         </button>
                       )}
                     </div>

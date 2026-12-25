@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { EYE_HEIGHT, roomAt, stationBySlug } from "./world";
 import { getFocus, leaveFocus } from "./inworld";
+import { openChat } from "./online/chat";
 import { GAME_MODULES } from "./games";
 import { dispatchKey, stepBet } from "./games/bridge";
 import { isValidPosition, moveCircle, nearestStation, nearestValidPosition } from "./collision";
@@ -144,6 +145,12 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     const onKeyDown = (e: KeyboardEvent) => {
       if (typingTarget()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "KeyT") {
+        // chat works standing or seated; T is not used by any game
+        if (!e.repeat) openChat();
+        e.preventDefault();
+        return;
+      }
       if (getFocus()) {
         // Seated at a game. Esc or W A S D stand you up; everything else belongs to the game.
         if (e.code === "Escape" || e.code === "KeyW" || e.code === "KeyA" || e.code === "KeyS" || e.code === "KeyD") {

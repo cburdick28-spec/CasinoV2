@@ -5,6 +5,19 @@ import { parseAvatar } from "@/lib/avatar";
 
 const STALE_MS = 6000;
 const MAX_PLAYERS = 40;
+const SAY_VISIBLE_MS = 8000;
+const SAY_MIN_GAP_MS = 1000;
+const SAY_MAX = 80;
+
+/** Strip control/invisible characters, collapse whitespace, cap the length. */
+function cleanSay(v: unknown): string {
+  if (typeof v !== "string") return "";
+  return v
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, SAY_MAX);
+}
 
 interface Row {
   user_id: number;
@@ -14,6 +27,8 @@ interface Row {
   z: number;
   yaw: number;
   seated: string;
+  say: string;
+  say_at: number;
 }
 
 /**
@@ -34,8 +49,11 @@ export async function POST(req: NextRequest) {
      ON CONFLICT (user_id) DO UPDATE SET x = EXCLUDED.x, z = EXCLUDED.z, yaw = EXCLUDED.yaw, seated = EXCLUDED.seated, updated_at = EXCLUDED.updated_at`,
     [user.id, num(b?.x, 200), num(b?.z, 200), num(b?.yaw, 100), seated, now],
   );
+  const say = cleanSay(b?.say);
+  // At most one message per second per player, enforced here as well as in the client.
+  if (say) await run("UPDATE presence SET say = ?, say_at = ? WHERE user_id = ? AND say_at <= ?", [say, now, user.id, now - SAY_MIN_GAP_MS]);
   const rows = await all<Row>(
-    `SELECT p.user_id, u.username, u.avatar, p.x, p.z, p.yaw, p.seated
+    `SELECT p.user_id, u.username, u.avatar, p.x, p.z, p.yaw, p.seated, p.say, p.say_at
      FROM presence p JOIN users u ON u.id = p.user_id
      WHERE p.updated_at > ? AND p.user_id <> ? ORDER BY p.updated_at DESC LIMIT ?`,
     [now - STALE_MS, user.id, MAX_PLAYERS],
@@ -49,6 +67,8 @@ export async function POST(req: NextRequest) {
       z: r.z,
       yaw: r.yaw,
       seated: r.seated || null,
+      say: r.say_at > now - SAY_VISIBLE_MS && r.say ? r.say : null,
+      sayAt: r.say_at,
     })),
   });
 }

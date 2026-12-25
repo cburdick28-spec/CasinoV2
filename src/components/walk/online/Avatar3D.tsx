@@ -38,8 +38,8 @@ export default function Avatar3D({ config, walk = 0, seated = false }: { config:
     t.current += dt * (4 + walk * 5);
     const sw = Math.sin(t.current) * 0.7 * walk;
     if (seated) {
-      if (legL.current) legL.current.rotation.x = -1.45;
-      if (legR.current) legR.current.rotation.x = -1.45;
+      if (legL.current) legL.current.rotation.x = -0.8;
+      if (legR.current) legR.current.rotation.x = -0.8;
       if (armL.current) armL.current.rotation.x = -0.8;
       if (armR.current) armR.current.rotation.x = -0.8;
     } else {

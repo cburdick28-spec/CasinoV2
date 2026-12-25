@@ -93,6 +93,57 @@ export const CATALOG: ShopItem[] = [
 export const ITEM_BY_ID: Record<string, ShopItem> = Object.fromEntries(CATALOG.map((it) => [it.id, it]));
 export const itemsFor = (slot: Slot) => CATALOG.filter((c) => c.slot === slot);
 
+/* ------------------------------- daily deals -------------------------------- */
+
+export interface Deal {
+  id: string;
+  /** Fraction taken off the normal price (0.4 = 40% off). */
+  off: number;
+  /** Price you pay today. */
+  price: number;
+}
+
+const DAY_MS = 86_400_000;
+export const dealsEndAt = (now = Date.now()) => (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+
+// Small seeded PRNG (mulberry32) so server and client agree on a day's picks without storing anything.
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Four discounted items that rotate every UTC midnight: two cheap, one mid-range, one high-end. */
+export function dailyDeals(now = Date.now()): Deal[] {
+  const rand = rng(Math.floor(now / DAY_MS) * 2654435761);
+  const paid = CATALOG.filter((i) => i.price > 0);
+  const bands = [
+    { min: 100, max: 600, off: 0.5 },
+    { min: 100, max: 1000, off: 0.4 },
+    { min: 1000, max: 5000, off: 0.3 },
+    { min: 5000, max: 30000, off: 0.25 },
+  ];
+  const taken = new Set<string>();
+  const out: Deal[] = [];
+  for (const b of bands) {
+    const pool = paid.filter((i) => i.price >= b.min && i.price <= b.max && !taken.has(i.id));
+    if (!pool.length) continue;
+    const it = pool[Math.floor(rand() * pool.length)];
+    taken.add(it.id);
+    out.push({ id: it.id, off: b.off, price: Math.max(1, Math.round(it.price * (1 - b.off))) });
+  }
+  return out;
+}
+
+/** What an item costs right now (sale price when it is one of today's deals). */
+export function priceNow(item: ShopItem, now = Date.now()): number {
+  return dailyDeals(now).find((d) => d.id === item.id)?.price ?? item.price;
+}
+
 export type Rarity = "starter" | "common" | "rare" | "epic" | "legendary";
 export function rarityOf(price: number): Rarity {
   if (price <= 0) return "starter";

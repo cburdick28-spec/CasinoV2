@@ -5,7 +5,11 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_AVATAR, sanitizeAvatar, type AvatarConfig } from "@/lib/avatar";
 import { getWalkState } from "../state";
+import { getFocus } from "../inworld";
+import Chair from "./Chair";
 import Avatar3D from "./Avatar3D";
+import SpeechBubble from "./SpeechBubble";
+import { useMyBubble } from "./chat";
 
 /** Fired by the avatar editor after a successful save so the 3D body updates without a reload. */
 export const AVATAR_SAVED_EVENT = "casino-avatar-saved";
@@ -15,6 +19,8 @@ export default function LocalAvatar() {
   const g = useRef<THREE.Group>(null);
   const [config, setConfig] = useState<AvatarConfig>(DEFAULT_AVATAR);
   const [walk, setWalk] = useState(0);
+  const bubble = useMyBubble();
+  const [seated, setSeated] = useState(false);
   const last = useRef({ x: NaN, z: NaN, walk: 0 });
 
   useEffect(() => {
@@ -37,6 +43,8 @@ export default function LocalAvatar() {
     const w = getWalkState();
     grp.visible = w.third;
     if (!w.third) return;
+    const sitting = !!getFocus();
+    if (sitting !== seated) setSeated(sitting);
     grp.position.set(w.x, 0, w.z);
     // the body turns toward where you look; the avatar faces +z at yaw 0
     grp.rotation.y = w.yaw;
@@ -51,7 +59,9 @@ export default function LocalAvatar() {
 
   return (
     <group ref={g} visible={false}>
-      <Avatar3D config={config} walk={walk} />
+      <Avatar3D config={config} walk={seated ? 0 : walk} seated={seated} />
+      {seated && <Chair />}
+      {bubble && <SpeechBubble key={bubble.at} text={bubble.text} at={bubble.at} y={2.05} />}
     </group>
   );
 }

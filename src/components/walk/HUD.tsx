@@ -7,6 +7,7 @@ import GameBarView from "./GameBarView";
 import { GAMES } from "@/lib/gameList";
 import { useUser } from "@/lib/UserContext";
 import Minimap from "./Minimap";
+import { openChat } from "./online/chat";
 import { usePlayers } from "./online/presence";
 import { getWalkState, patchWalkState, toggleThirdPerson, useWalkState } from "./state";
 import { ROOMS, SPAWN, type RoomId } from "./world";
@@ -297,6 +298,11 @@ export default function HUD({
         {user && onAvatar && (
           <button type="button" style={{ ...iconBtn, width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 700 }} onClick={onAvatar} aria-label="Customize avatar" title="Customize avatar">
             {"\u{1F9D1}"} Avatar shop
+          </button>
+        )}
+        {user && (
+          <button type="button" style={{ ...iconBtn, width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 700 }} onClick={openChat} aria-label="Open chat" title="Chat (T)">
+            {"\u{1F4AC}"} Chat{touch ? "" : " (T)"}
           </button>
         )}
         <button

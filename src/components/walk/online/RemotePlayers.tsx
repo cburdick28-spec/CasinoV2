@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { FONT_URL } from "../stations/common";
 import Avatar3D from "./Avatar3D";
 import { usePlayers, type RemotePlayer } from "./presence";
+import SpeechBubble from "./SpeechBubble";
+import Chair from "./Chair";
 
 /** Everyone else in the casino: positions are eased toward the latest server sample so 2-3 updates/s look smooth. */
 function Remote({ p }: { p: RemotePlayer }) {
@@ -47,8 +49,10 @@ function Remote({ p }: { p: RemotePlayer }) {
   return (
     <group ref={g}>
       <Avatar3D config={p.avatar} walk={moving ? 1 : 0} seated={!!p.seated} />
+      {p.seated && <Chair />}
       <Suspense fallback={null}>
         <NameTag name={p.name} y={p.seated ? 1.62 : 1.95} />
+        {p.bubble && <SpeechBubble key={p.bubble.at} text={p.bubble.text} at={p.bubble.at} y={(p.seated ? 1.62 : 1.95) + 0.1} />}
       </Suspense>
     </group>
   );

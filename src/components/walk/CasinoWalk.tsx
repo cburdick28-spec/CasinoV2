@@ -18,6 +18,7 @@ import { ActiveController, ActiveStage } from "./games/ActiveGame";
 import RemotePlayers from "./online/RemotePlayers";
 import LocalAvatar from "./online/LocalAvatar";
 import AvatarEditor from "./online/AvatarEditor";
+import ChatBox from "./online/ChatBox";
 import { usePresenceSync } from "./online/presence";
 import { useUser } from "@/lib/UserContext";
 
@@ -112,6 +113,7 @@ export default function CasinoWalk() {
       )}
       <ActiveController />
       <HUD containerRef={wrapRef} onInteract={onInteract} onAvatar={() => setEditing(true)} />
+      {user && <ChatBox compact={compact} />}
       {editing && <AvatarEditor onClose={() => setEditing(false)} />}
 
       <div
