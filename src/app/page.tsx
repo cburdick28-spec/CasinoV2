@@ -5,6 +5,7 @@ import { useUser } from "@/lib/UserContext";
 import AuthForm from "@/components/AuthForm";
 import { GAMES } from "@/lib/gameList";
 import Money from "@/components/Money";
+import { markFloorFullscreen } from "@/lib/floorFullscreen";
 
 export default function Home() {
   const { user, jackpot, loading } = useUser();
@@ -51,6 +52,7 @@ export default function Home() {
 
       <Link
         href="/floor"
+        onClick={markFloorFullscreen}
         className="panel p-5 flex items-center gap-4 hover:border-[var(--gold)] transition-colors"
       >
         <div className="text-4xl">{"\u{1F3DB}\u{FE0F}"}</div>

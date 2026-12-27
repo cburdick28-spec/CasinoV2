@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { markFloorFullscreen } from "@/lib/floorFullscreen";
 import { usePathname, useRouter } from "next/navigation";
 import { useUser } from "@/lib/UserContext";
 import { useState } from "react";
@@ -55,6 +56,7 @@ export default function Navbar() {
             <Link
               key={l.href}
               href={l.href}
+              onClick={l.href === "/floor" && pathname !== "/floor" ? markFloorFullscreen : undefined}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
                 pathname === l.href
                   ? "bg-white/10 text-[var(--gold)]"
@@ -105,7 +107,15 @@ export default function Navbar() {
       {open && (
         <nav className="md:hidden flex flex-col border-t border-[var(--border)] px-4 py-2">
           {NAV_LINKS.concat(user.isDev ? [{ href: "/admin", label: "👑 Admin" }] : []).map((l) => (
-            <Link key={l.href} href={l.href} className="py-2 text-sm" onClick={() => setOpen(false)}>
+            <Link
+              key={l.href}
+              href={l.href}
+              className="py-2 text-sm"
+              onClick={(e) => {
+                if (l.href === "/floor" && pathname !== "/floor") markFloorFullscreen(e);
+                setOpen(false);
+              }}
+            >
               {l.label}
             </Link>
           ))}

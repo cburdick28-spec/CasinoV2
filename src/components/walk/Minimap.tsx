@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { GAMES } from "@/lib/gameList";
 import { useWalkState, type WalkState } from "./state";
-import { DOORS, ROOM_ORDER, ROOMS, STATIONS, WORLD_BOUNDS } from "./world";
+import { DOORS, ROOM_ORDER, ROOMS, STATIONS, WARDROBES, WARDROBE_SLUG, WORLD_BOUNDS } from "./world";
 
 const SPAN_X = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
 const SPAN_Z = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
@@ -118,6 +118,41 @@ function drawMap(canvas: HTMLCanvasElement, w: number, h: number, large: boolean
       ctx.fillStyle = near ? GOLD : accent;
       ctx.beginPath();
       ctx.arc(x, z, near ? 3.8 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // style studios
+  for (const w of WARDROBES) {
+    const x = px(w.position[0]);
+    const z = pz(w.position[1]);
+    const near = s.near === WARDROBE_SLUG && Math.hypot(s.x - w.position[0], s.z - w.position[1]) <= w.interactRadius;
+    if (large) {
+      ctx.fillStyle = near ? GOLD : "rgba(10,6,16,0.75)";
+      ctx.strokeStyle = near ? "#fff" : "#ff7ad9";
+      ctx.lineWidth = near ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(x, z, near ? 13 : 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `${near ? 15 : 13}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff";
+      ctx.fillText("\u{1FA9E}", x, z + 1);
+      if (near) {
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.fillStyle = GOLD;
+        ctx.fillText("Style Studio", x, z - 21);
+      }
+    } else {
+      ctx.fillStyle = near ? GOLD : "#ff7ad9";
+      ctx.beginPath();
+      ctx.moveTo(x, z - 4);
+      ctx.lineTo(x + 3.5, z);
+      ctx.lineTo(x, z + 4);
+      ctx.lineTo(x - 3.5, z);
+      ctx.closePath();
       ctx.fill();
     }
   }

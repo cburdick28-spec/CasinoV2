@@ -140,6 +140,44 @@ export const STATIONS: Station[] = [
   { slug: "horse-racing", room: "arcade", position: [32, 5], yaw: Math.PI, interactRadius: 3.2, colliderRadius: 1.3 },
 ];
 
+/**
+ * A "Style Studio": a mirror, a mannequin wearing your outfit and a rack of clothes, one in every room.
+ * Walking up and pressing E opens the avatar shop. It reports itself through `near` as WARDROBE_SLUG.
+ */
+export interface Wardrobe {
+  id: string;
+  room: RoomId;
+  /** Centre of the mirror, against a wall. */
+  position: [number, number];
+  /** Same convention as Station.yaw: the way the front faces. */
+  yaw: number;
+  interactRadius: number;
+}
+
+export const WARDROBE_SLUG = "wardrobe";
+
+export const WARDROBES: Wardrobe[] = [
+  // Lobby: south wall, behind and to the left of where you spawn (the leaderboard hangs to the right of it)
+  { id: "wardrobe-lobby", room: "lobby", position: [-5.5, 9.7], yaw: Math.PI, interactRadius: 3.2 },
+  // Table Room: the wall shared with the lobby, left of the door
+  { id: "wardrobe-tables", room: "tables", position: [-10, -10.3], yaw: Math.PI, interactRadius: 3.2 },
+  // Slots Hall: south wall, between the machine rows
+  { id: "wardrobe-slots", room: "slots", position: [-24, 8.7], yaw: Math.PI, interactRadius: 3.2 },
+  // High Roller Arcade: far east wall, under the big sign, clear of the cabinet rows
+  { id: "wardrobe-arcade", room: "arcade", position: [35.7, 0], yaw: -Math.PI / 2, interactRadius: 3.2 },
+];
+
+/**
+ * Solid circles for one studio: the mirror, the mannequin pedestal and the rack. They sit in front of the wall (never
+ * across it) so they cannot fight the wall collision. Local frame matches Wardrobes.tsx: +x is right, +z is forward.
+ */
+export function wardrobeColliders(w: Wardrobe): { x: number; z: number; r: number }[] {
+  const f = [Math.sin(w.yaw), Math.cos(w.yaw)];
+  const right = [Math.cos(w.yaw), -Math.sin(w.yaw)];
+  const at = (lx: number, lz: number, r: number) => ({ x: w.position[0] + right[0] * lx + f[0] * lz, z: w.position[1] + right[1] * lx + f[1] * lz, r });
+  return [at(0, 0.8, 0.95), at(-1.75, 0.42, 0.6), at(1.75, 0.42, 0.6)];
+}
+
 /** Large set pieces that block walking but are not games. Room builders put art here. */
 export const PROPS: Prop[] = [
   { id: "lobby-centrepiece", room: "lobby", position: [0, -1], colliderRadius: 2.8 },

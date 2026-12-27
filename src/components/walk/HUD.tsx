@@ -10,7 +10,7 @@ import Minimap from "./Minimap";
 import { openChat } from "./online/chat";
 import { usePlayers } from "./online/presence";
 import { getWalkState, patchWalkState, toggleThirdPerson, useWalkState } from "./state";
-import { ROOMS, SPAWN, type RoomId } from "./world";
+import { ROOMS, SPAWN, WARDROBE_SLUG, type RoomId } from "./world";
 
 const GOLD = "#ffd54a";
 const CARD: React.CSSProperties = {
@@ -240,6 +240,9 @@ export default function HUD({
   };
 
   const game = near ? GAMES.find((g) => g.slug === near) : undefined;
+  const studio = near === WARDROBE_SLUG;
+  const promptEmoji = studio ? "\u{1FA9E}" : game?.emoji;
+  const promptName = studio ? "Style Studio" : game?.name;
   const focus = useFocus();
   const showHelp = pinned || !moved;
   const showStart = !touch && !engaged && !moved && !pinned;
@@ -395,20 +398,21 @@ export default function HUD({
       )}
 
       {/* interaction prompt (walking up to a game) */}
-      {game && !focus && (
+      {(game || studio) && !focus && (
         <div className="absolute left-1/2 flex flex-col items-center gap-2" style={{ top: touch ? "40%" : "62%", transform: "translateX(-50%)", zIndex: 20, whiteSpace: "nowrap" }}>
           <div style={{ ...CARD, borderRadius: 999, padding: "9px 18px", display: touch ? "none" : "flex", alignItems: "center", gap: 10, border: `1px solid ${GOLD}` }}>
-            <span style={{ fontSize: 22 }}>{game.emoji}</span>
+            <span style={{ fontSize: 22 }}>{promptEmoji}</span>
             <span>Press</span>
             <Key big>E</Key>
             <span>
-              to play <b style={{ color: GOLD }}>{game.name}</b>
+              {studio ? "to change your look at the " : "to play "}
+              <b style={{ color: GOLD }}>{promptName}</b>
             </span>
           </div>
           {touch && (
             <button
               type="button"
-              onClick={() => onInteract(game.slug)}
+              onClick={() => onInteract(studio ? WARDROBE_SLUG : game!.slug)}
               className="font-extrabold"
               style={{
                 pointerEvents: "auto",
@@ -420,7 +424,7 @@ export default function HUD({
                 boxShadow: "0 5px 0 #b8860b, 0 8px 18px rgba(0,0,0,0.5)",
               }}
             >
-              Play {game.name}
+              {studio ? "Change your look" : `Play ${promptName}`}
             </button>
           )}
         </div>
@@ -458,8 +462,12 @@ export default function HUD({
                 <span>Third-person view</span>
                 {!touch && <span className="justify-self-start"><Key>M</Key></span>}
                 {!touch && <span>Map</span>}
+                <span className="justify-self-start"><Key>C</Key></span>
+                <span>Get your cursor back</span>
+                <span className="justify-self-start"><Key>T</Key></span>
+                <span>Chat</span>
                 <span className="justify-self-start"><Key>Esc</Key></span>
-                <span>Release mouse</span>
+                <span>Release mouse / exit fullscreen</span>
               </div>
             )}
           </div>

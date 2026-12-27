@@ -1,4 +1,4 @@
-import { PLAYER_RADIUS, PROPS, ROOM_ORDER, ROOMS, STATIONS, WALLS, roomAt } from "./world";
+import { PLAYER_RADIUS, PROPS, ROOM_ORDER, ROOMS, STATIONS, WALLS, WARDROBES, WARDROBE_SLUG, roomAt, wardrobeColliders } from "./world";
 
 /**
  * Pure circle-vs-world collision for the walkable casino. No React, no three.
@@ -24,6 +24,7 @@ interface CircleCollider {
 const CIRCLES: CircleCollider[] = [
   ...STATIONS.map((s) => ({ x: s.position[0], z: s.position[1], r: s.colliderRadius })),
   ...PROPS.map((p) => ({ x: p.position[0], z: p.position[1], r: p.colliderRadius })),
+  ...WARDROBES.flatMap(wardrobeColliders),
 ];
 
 export interface MoveResult {
@@ -184,6 +185,13 @@ export function nearestStation(x: number, z: number): string | null {
     if (d <= s.interactRadius && d < bestD) {
       bestD = d;
       best = s.slug;
+    }
+  }
+  for (const w of WARDROBES) {
+    const d = Math.hypot(x - w.position[0], z - w.position[1]);
+    if (d <= w.interactRadius && d < bestD) {
+      bestD = d;
+      best = WARDROBE_SLUG;
     }
   }
   return best;

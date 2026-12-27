@@ -26,7 +26,7 @@ function normalize<T>(rows: Record<string, unknown>[]): T[] {
 const NUMERIC_COLUMNS = new Set([
   "id", "user_id", "money", "is_dev", "daily_streak", "timeout_until", "created_at",
   "games_played", "games_won", "games_lost", "total_wagered", "total_won", "biggest_win",
-  "bet", "net", "unlocked_at", "c", "updated_at",
+  "bet", "net", "unlocked_at", "c", "updated_at", "say_at", "acquired_at",
 ]);
 
 const SCHEMA = [

@@ -178,6 +178,10 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
         if (near) onInteractRef.current(near);
       }
       if (e.code === "KeyF" && !e.repeat) toggleThirdPerson();
+      if (e.code === "KeyC" && !e.repeat && doc.pointerLockElement) {
+        // Gives the cursor back without leaving fullscreen (Esc would exit both). Click the view to resume.
+        doc.exitPointerLock();
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const dir = MOVE_KEYS[e.code];

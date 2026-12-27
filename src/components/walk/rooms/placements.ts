@@ -86,8 +86,6 @@ export const PLANTS: Record<RoomId, PlantSpot[]> = {
     [11.2, 3.6],
     [-3.7, -9.0],
     [3.7, -9.0],
-    [-5.8, 9.0],
-    [5.8, 9.0],
   ].map(([x, z], i) => ({ x, z, s: i % 3 === 0 ? 1.25 : 1, pot: pot(i) })),
   tables: [
     [-15.2, -11.2],
@@ -111,7 +109,6 @@ export const PLANTS: Record<RoomId, PlantSpot[]> = {
     [-13.2, -8.2],
     [-13.2, 8.2],
     [-24, -8.3],
-    [-24, 8.3],
     [-35, -3.6],
     [-35, 3.6],
     [-19, -8.3],
@@ -138,7 +135,6 @@ export const BENCHES: BenchSpot[] = [
   { x: -11.0, z: 6.4, ry: Math.PI / 2, len: 2.6, c: "#b4423f" },
   { x: 11.0, z: -6.4, ry: -Math.PI / 2, len: 2.6, c: "#b4423f" },
   { x: 11.0, z: 6.4, ry: -Math.PI / 2, len: 2.6, c: "#b4423f" },
-  { x: -3.6, z: 9.2, ry: Math.PI, len: 2.2, c: "#b4423f" },
   { x: 3.6, z: 9.2, ry: Math.PI, len: 2.2, c: "#b4423f" },
   { x: -15.2, z: -28, ry: Math.PI / 2, len: 2.6, c: "#2f7a5a" },
   { x: 15.2, z: -28, ry: -Math.PI / 2, len: 2.6, c: "#2f7a5a" },
@@ -156,7 +152,6 @@ export const TABLES: TableSpot[] = [
   { x: 12.9, z: -13.4, r: 0.55, c: "#6b3a20" },
   { x: 15.0, z: 6.4, r: 0.6, c: "#2a2f3a" },
   { x: -24, z: -5.5, r: 0.45, c: "#2a1a52" },
-  { x: -24, z: 5.5, r: 0.45, c: "#2a1a52" },
 ];
 
 export const CRATES: CrateSpot[] = [
@@ -173,8 +168,6 @@ export const CRATES: CrateSpot[] = [
 export const POUFS: PoufSpot[] = [
   { x: -21.2, z: -7.4, r: 0.45, c: "#e2528f" },
   { x: -26.8, z: -7.4, r: 0.45, c: "#7df9ff" },
-  { x: -21.2, z: 7.4, r: 0.45, c: "#7df9ff" },
-  { x: -26.8, z: 7.4, r: 0.45, c: "#e2528f" },
   { x: -33.6, z: -7.2, r: 0.5, c: "#ffd166" },
   { x: -33.6, z: 7.2, r: 0.5, c: "#ffd166" },
   { x: 13.8, z: -3.7, r: 0.45, c: "#ff9a3a" },

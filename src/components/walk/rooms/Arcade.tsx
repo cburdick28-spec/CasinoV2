@@ -158,7 +158,7 @@ export default function Arcade() {
       <Poufs spots={POUFS.filter((p) => roomAt(p.x, p.z) === "arcade")} />
       <Barrels spots={BARRELS.filter((b) => roomAt(b.x, b.z) === "arcade")} />
       <Confetti bounds={R.bounds} count={30} colors={CONF} seed={9} />
-      <SignBoard position={[35.78, 3.1, 0]} ry={-Math.PI / 2} w={7.6} h={1.5} text="HIGH ROLLER" color="#ffd166" border={CYAN} k={1.3} />
+      <SignBoard position={[35.78, 4.5, 0]} ry={-Math.PI / 2} w={7.6} h={1.5} text="HIGH ROLLER" color="#ffd166" border={CYAN} k={1.3} />
       <Frame position={[35.8, 3.1, -5.2]} ry={-Math.PI / 2} w={1.4} h={1.75} texture={art("rocket")} />
       <Frame position={[35.8, 3.1, 5.2]} ry={-Math.PI / 2} w={1.4} h={1.75} texture={art("horse")} />
       <Frame position={[23, 3.5, -8.8]} ry={0} w={1.4} h={1.75} texture={art("rocket")} lit />

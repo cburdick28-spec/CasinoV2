@@ -3,14 +3,16 @@
 import { Canvas } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useRouter } from "next/navigation";
-import { Suspense, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ACESFilmicToneMapping } from "three";
 import { GAMES } from "@/lib/gameList";
 import HUD from "./HUD";
 import PlayerController from "./PlayerController";
 import Rooms from "./Rooms";
 import Stations from "./Stations";
-import { SPAWN, EYE_HEIGHT } from "./world";
+import Wardrobes from "./Wardrobes";
+import { SPAWN, EYE_HEIGHT, WARDROBE_SLUG } from "./world";
+import { isFullscreen, requestFs, takeFloorFullscreen } from "@/lib/floorFullscreen";
 import { enterFocus, getFocus } from "./inworld";
 import { dispatchKey } from "./games/bridge";
 import { isInWorldGame } from "./games";
@@ -41,8 +43,27 @@ export default function CasinoWalk() {
   const [editing, setEditing] = useState(false);
   const { user } = useUser();
   usePresenceSync(!!user);
+
+  // Arrived by clicking "3D Floor": the click already took the page fullscreen, so move that onto this view.
+  // If the browser refuses (no recent gesture), the first click inside the view does it instead.
+  const wantFs = useRef(false);
+  useEffect(() => {
+    if (!takeFloorFullscreen()) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    void requestFs(el).then((ok) => {
+      if (ok) return;
+      wantFs.current = true;
+      if (document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
+    });
+  }, []);
   const onInteract = useCallback(
     (slug: string) => {
+      if (slug === WARDROBE_SLUG) {
+        if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
+        setEditing(true);
+        return;
+      }
       // Games are played right here in the 3D world: the first E sits you down, then the game takes the keys.
       if (isInWorldGame(slug)) {
         if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
@@ -63,6 +84,12 @@ export default function CasinoWalk() {
   return (
     <div
       ref={wrapRef}
+      onPointerDownCapture={() => {
+        if (wantFs.current && !isFullscreen() && wrapRef.current) {
+          wantFs.current = false;
+          void requestFs(wrapRef.current);
+        }
+      }}
       className="relative w-full overflow-hidden"
       style={
         compact
@@ -90,6 +117,7 @@ export default function CasinoWalk() {
         <Suspense fallback={null}>
           <Rooms />
           <Stations />
+          <Wardrobes />
           <ActiveStage />
           <RemotePlayers />
           <LocalAvatar />

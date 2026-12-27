@@ -7,6 +7,7 @@ import { PROPS, ROOMS, roomAt } from "../world";
 import { BARS, BENCHES, FLOOR_LANTERNS, ROPES, SOFAS, TABLES } from "./placements";
 import { Bar, Benches, Blobs, Chandelier, Confetti, Frame, RoundTable, Sofas, Glow, Halos, Inst, Ropes, SignBoard, Sparkles, floorLanterns, hdr, wallLanternItems, type Item, type LanternItem } from "./kit";
 import { art, label } from "./textures";
+import LeaderboardWall from "./LeaderboardWall";
 
 const T = ROOMS.lobby.theme;
 const GOLD = { color: "#f0c15a", roughness: 0.35, metalness: 0.3, emissive: "#5a3a00", emissiveIntensity: 0.6 } as const;
@@ -304,7 +305,7 @@ function CeilingWork() {
 const inLobby = (x: number, z: number) => roomAt(x, z) === "lobby";
 
 const WALL_LANTERNS = [
-  ...[-9, -5, 5, 9].map((x) => ({ x, y: 3.3, z: 9.8, ry: Math.PI })),
+  ...[-9, 9].map((x) => ({ x, y: 3.3, z: 9.8, ry: Math.PI })),
   ...[-6.5, 6.5, -9, 9].map((z) => ({ x: -11.8, y: 3.4, z, ry: Math.PI / 2 })),
   ...[-6.5, 6.5, -9, 9].map((z) => ({ x: 11.8, y: 3.4, z, ry: -Math.PI / 2 })),
   ...[-11, -4.2, 4.2, 11].map((x) => ({ x, y: 3.5, z: -9.8, ry: 0 })),
@@ -339,8 +340,10 @@ export default function Lobby() {
       ))}
       <Confetti bounds={ROOMS.lobby.bounds} count={45} colors={LOBBY_CONF} seed={3} />
       {/* wall art */}
-      <Frame position={[-7.5, 3.5, 9.8]} ry={Math.PI} w={1.8} h={2.25} texture={tFrame("sun")} />
+      <Frame position={[-10.4, 3.5, 9.8]} ry={Math.PI} w={1.8} h={2.25} texture={tFrame("sun")} />
       <Frame position={[0, 3.6, 9.8]} ry={Math.PI} w={1.4} h={1.75} texture={tFrame("crown")} />
+      {/* the board behind the spawn point */}
+      <LeaderboardWall position={[3.6, 3.65, 9.78]} ry={Math.PI} />
       <Frame position={[7.5, 3.5, 9.8]} ry={Math.PI} w={1.8} h={2.25} texture={tFrame("cards")} />
       <Frame position={[-11.8, 3.5, -6.4]} ry={Math.PI / 2} w={1.6} h={2.0} texture={tFrame("dice")} />
       <Frame position={[-11.8, 3.5, 6.4]} ry={Math.PI / 2} w={1.6} h={2.0} texture={tFrame("wheel")} />
