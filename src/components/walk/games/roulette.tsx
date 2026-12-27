@@ -199,12 +199,21 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing roulette wheel + ball, shrunk onto the wheel pedestal at the back of the felt and tilted toward the player. */
+/**
+ * The roulette wheel + ball, shrunk onto the wheel stand at the back of the felt (the stand top is at y 0.995, centred at z -0.45)
+ * and tilted toward the player. A gold hub carries it, and it sits high enough that the tilted front rim clears the felt.
+ */
 export function Stage() {
   const view = useGameView<View>();
   return (
-    <group position={[0, 0.875 + 0.12, -0.42]} rotation={[0.28, 0, 0]} scale={0.33}>
-      <RouletteScene3D base={false} spinning={view?.spinning ?? false} winningNumber={view?.winning ?? null} />
+    <group>
+      <mesh position={[0, 1.04, -0.45]}>
+        <cylinderGeometry args={[0.1, 0.13, 0.09, 24]} />
+        <meshStandardMaterial color="#d99a2b" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <group position={[0, 1.07, -0.45]} rotation={[0.28, 0, 0]} scale={0.33}>
+        <RouletteScene3D base={false} spinning={view?.spinning ?? false} winningNumber={view?.winning ?? null} />
+      </group>
     </group>
   );
 }

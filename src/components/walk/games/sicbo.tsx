@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { DiceTray3D } from "@/components/three/Dice3D";
+import { Die3D } from "@/components/three/Dice3D";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the round table; the dice cage sits in the centre of the layout. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.8, 1.3], target: [0, 0.0, 0.0] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.5, 0.75], target: [0, 1.0, 0] };
 
 type BetType = "big" | "small" | "anyTriple" | "specificTriple" | "number";
 interface Choice {
@@ -148,12 +148,44 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing three-dice tumble, sitting on the pedestal under the dome in the middle of the table. */
+/** Top of the crimson pedestal under the glass dome, in station-local metres. */
+const FLOOR_Y = 0.875 + 0.185;
+/**
+ * The dome is a sphere around y 1.385 (r 0.345) cut off by the pedestal, so only a disc about 0.23 m across is open at floor
+ * level. Three small dice in a tight triangle fit inside it, and stay clear of each other even while they tumble.
+ */
+const DIE = 0.06;
+const RADIUS = 0.066;
+const BODIES = [
+  { body: "#f4f0e4", pip: "#1b1b22", one: "#d02a3a" },
+  { body: "#d02a3a", pip: "#f4f0e4", one: "#f4f0e4" },
+  { body: "#e0b83c", pip: "#1b1b22", one: "#d02a3a" },
+];
+
+/** The three dice rattling and settling on the pedestal inside the dome in the middle of the table. */
 export function Stage() {
   const view = useGameView<View>();
+  const dice = view?.dice ?? [1, 3, 5];
+  const rolling = view?.rolling ?? false;
   return (
-    <group position={[0, 0.875 + 0.185, 0]} scale={0.26}>
-      <DiceTray3D tray={false} values={view?.dice ?? [1, 3, 5]} rolling={view?.rolling ?? false} />
+    <group position={[0, FLOOR_Y, 0]}>
+      {BODIES.map((b, i) => {
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+        return (
+          <Die3D
+            key={i}
+            value={dice[i] ?? 1}
+            rolling={rolling}
+            seed={i * 1.9 + 0.3}
+            size={DIE}
+            position={[Math.cos(a) * RADIUS, DIE / 2, Math.sin(a) * RADIUS]}
+            body={b.body}
+            pip={b.pip}
+            onePip={b.one}
+            hop={0.6}
+          />
+        );
+      })}
     </group>
   );
 }

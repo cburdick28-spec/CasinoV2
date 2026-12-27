@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import VideoPokerScene3D from "@/components/three/VideoPokerScene3D";
+import { Text } from "@react-three/drei";
+import { CARD_H, CARD_W, Card3D } from "@/components/three/Card3D";
 import type { Card } from "@/lib/types";
 import { useActionHandler, useGameController } from "./useGameController";
+import { FONT_URL } from "../stations/common";
 import { dispatchAction, useGameView, type GameBar, type Vec3 } from "./bridge";
 
-/** Sat at the cabinet, looking at the five cards floating in front of its screen. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.65, 1.5], target: [0, 1.3, 0.4] };
+/** Sat at the cabinet, looking at the five cards on its screen. */
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.6, 0.98], target: [0, 1.48, 0.15] };
 
 const SUIT_SYMBOL: Record<string, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
 const money = (n: number) => `$${n.toLocaleString()}`;
@@ -174,13 +176,72 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing five-card scene, stood up in front of the cabinet screen. Click a card to hold it. */
+/**
+ * The screen housing in station-local space (see vpKit in stations/slots.tsx): centre (0, 1.62, 0.05), tipped back 0.2 rad,
+ * with the glass panel's face 0.116 m out along its own z. The cards are drawn on that panel in its own frame, so they
+ * tilt with it instead of floating in front.
+ */
+const SCREEN_POS: [number, number, number] = [0, 1.62, 0.05];
+const SCREEN_TILT = -0.2;
+const SCREEN_Z = 0.116;
+/** Five cards fill the 0.78 m wide panel (the static cards on the model are 0.125 x 0.2 at a 0.145 pitch). */
+const CARD_SCALE = 0.225;
+const PITCH = 0.152;
+const CARD_W_M = CARD_W * CARD_SCALE;
+const CARD_H_M = CARD_H * CARD_SCALE;
+/** Card centre on the panel: a little above the middle, clear of the paytable bars at the top (they start at 0.22) and leaving room for the HELD tags below. */
+const CARD_CY = 0.03;
+/** A held card pops this far off the glass, over a gold plate laid on it. */
+const HELD_LIFT = 0.014;
+
+/** The five-card hand on the cabinet screen. Click a card (or its HELD tag) to hold it. */
 export function Stage() {
   const view = useGameView<View>();
   if (!view) return null;
+  const cards = view.hand.length ? view.hand : Array<Card | null>(5).fill(null);
+  const toggle = view.stage === "held";
   return (
-    <group position={[0, 1.5, 0.5]} rotation={[-0.2, 0, 0]} scale={0.3}>
-      <VideoPokerScene3D hand={view.hand} holds={view.holds} felt={false} onToggle={view.stage === "held" ? (i) => dispatchAction(`hold:${i}`) : undefined} />
+    <group position={SCREEN_POS} rotation={[SCREEN_TILT, 0, 0]}>
+      {cards.map((c, i) => {
+        const x = (i - (cards.length - 1) / 2) * PITCH;
+        const held = Boolean(view.holds[i]);
+        return (
+          <group
+            key={`${i}-${c ? c.rank + c.suit : "x"}`}
+            onClick={
+              toggle
+                ? (e) => {
+                    e.stopPropagation();
+                    dispatchAction(`hold:${i}`);
+                  }
+                : undefined
+            }
+            onPointerOver={toggle ? () => void (document.body.style.cursor = "pointer") : undefined}
+            onPointerOut={toggle ? () => void (document.body.style.cursor = "auto") : undefined}
+          >
+            {held && (
+              <mesh position={[x, CARD_CY, SCREEN_Z + 0.0015]}>
+                <planeGeometry args={[CARD_W_M + 0.026, CARD_H_M + 0.026]} />
+                <meshBasicMaterial color="#ffd54a" toneMapped={false} />
+              </mesh>
+            )}
+            <group position={[x, CARD_CY - CARD_H_M / 2, SCREEN_Z + 0.003 + (held ? HELD_LIFT : 0)]} scale={CARD_SCALE}>
+              <Card3D card={c} delay={i * 0.08} lean={0} />
+            </group>
+            {held && (
+              <group position={[x, CARD_CY - CARD_H_M / 2 - 0.028, SCREEN_Z + 0.002]}>
+                <mesh>
+                  <planeGeometry args={[0.1, 0.03]} />
+                  <meshBasicMaterial color="#ffe066" toneMapped={false} />
+                </mesh>
+                <Text font={FONT_URL} fontSize={0.02} color="#2a1f00" anchorX="center" anchorY="middle" position={[0, 0, 0.0008]}>
+                  HELD
+                </Text>
+              </group>
+            )}
+          </group>
+        );
+      })}
     </group>
   );
 }

@@ -41,12 +41,19 @@ function slotMachine(k: Kit, body: string, trim: string, staticReels: boolean, l
   // coin tray
   k.box(0.46, 0.17, 0.12, C.dark, [0, 0.58, 0.37], { r: 0.03 });
   k.box(0.38, 0.1, 0.02, C.gold, [0, 0.6, 0.435], { layer: L("glow"), i: 1.3, r: 0.01 });
-  // upper cabinet: cheeks, header, sill, back
+  // speaker grilles either side of the tray (slits sunk into the flat part of the front face)
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 5; i++) k.box(0.09, 0.014, 0.012, dark, [sx * 0.29, 0.46 + i * 0.035, 0.343]);
+  }
+  // dark waist: closes the gap between the lower cabinet and the upper one (it used to be see-through from the sides and back)
+  k.box(0.78, 0.22, 0.6, dark, [0, 1.05, -0.04], { r: 0.02 });
+  // upper cabinet: cheeks, header, sill, back. The header/sill sit between the cheeks and the back panel is inset, so no two
+  // parts share a flat side face (they used to z-fight along the sides).
   k.box(0.09, 0.9, 0.64, body, [-0.355, 1.55, -0.02], { r: 0.03 });
   k.box(0.09, 0.9, 0.64, body, [0.355, 1.55, -0.02], { r: 0.03 });
-  k.box(0.8, 0.2, 0.64, body, [0, 1.84, -0.02], { r: 0.04 });
-  k.box(0.8, 0.18, 0.64, body, [0, 1.23, -0.02], { r: 0.04 });
-  k.box(0.8, 0.9, 0.1, dark, [0, 1.55, -0.3]);
+  k.box(0.66, 0.2, 0.64, body, [0, 1.84, -0.02], { r: 0.04 });
+  k.box(0.66, 0.18, 0.64, body, [0, 1.23, -0.02], { r: 0.04 });
+  k.box(0.74, 0.9, 0.1, dark, [0, 1.55, -0.3]);
   k.box(0.62, 0.46, 0.04, "#150a22", [0, 1.55, -0.05]);
   // window frame
   k.box(0.7, 0.05, 0.05, trim, [0, 1.76, 0.31], { r: 0.015 });
@@ -78,26 +85,31 @@ function slotMachine(k: Kit, body: string, trim: string, staticReels: boolean, l
   seven(k, lite, -0.2, 2.16, 0.37, 1.1, "#ff5a4a");
   seven(k, lite, 0.0, 2.16, 0.37, 1.1, "#ffd24a");
   seven(k, lite, 0.2, 2.16, 0.37, 1.1, "#ff5a4a");
+  // marquee bulbs: one evenly spaced loop (12 across, 3 up each side) so no two bulbs overlap at the corners
   for (let i = 0; i < 12; i++) {
     const x = -0.4 + i * (0.8 / 11);
     k.sph(0.025, C.lemon, [x, 2.3, 0.37], { layer: L(i % 2 ? "a" : "b"), seg: 6, i: 1.8 });
     k.sph(0.025, C.lemon, [x, 2.02, 0.37], { layer: L(i % 2 ? "b" : "a"), seg: 6, i: 1.8 });
   }
-  for (let i = 0; i < 4; i++) {
-    const y = 2.07 + i * 0.07;
+  for (let i = 1; i <= 3; i++) {
+    const y = 2.02 + i * 0.07;
     k.sph(0.025, C.lemon, [-0.4, y, 0.37], { layer: L(i % 2 ? "a" : "b"), seg: 6, i: 1.8 });
     k.sph(0.025, C.lemon, [0.4, y, 0.37], { layer: L(i % 2 ? "b" : "a"), seg: 6, i: 1.8 });
   }
   // topper
   k.cyl(0.1, 0.14, 0.06, trim, [0, 2.42, 0], { seg: 16 });
   k.sph(0.1, C.red, [0, 2.5, 0], { layer: L("glow"), i: 1.8, seg: 14 });
-  // lever socket
-  k.box(0.07, 0.2, 0.16, C.dark, [0.43, 1.04, 0], { r: 0.025 });
-  k.cyl(0.04, 0.04, 0.08, trim, [0.47, 1.04, 0], { rot: [0, 0, P / 2], seg: 10 });
+  // lever socket: sits on the waist band, the boss reaches out to the lever's pivot (x = 0.5, see SlotMachineReels)
+  k.box(0.07, 0.2, 0.16, C.dark, [0.425, 1.04, 0], { r: 0.025 });
+  k.cyl(0.04, 0.04, 0.1, trim, [0.48, 1.04, 0], { rot: [0, 0, P / 2], seg: 14 });
 }
 
 const slotMain = () => kitCache("slot-main", (k) => { slotMachine(k, "#d8403a", C.gold, false); stool(k, 0, 0.98, C.pink); });
 const slotSide = (key: string, body: string) => kitCache("slot-side-" + key, (k) => slotMachine(k, body, C.gold, true, true));
+const SIDE_S = 0.64;
+const SIDE_X = 0.65;
+const SIDE_Z = -0.6;
+const SIDE_RY = 0.7;
 export function Slots() {
   return (
     <>
@@ -105,10 +117,11 @@ export function Slots() {
       {/* three physical reels + lever, driven by the slot state machine (slotMachines.ts) */}
       <SlotMachineReels machineId="slots" />
       <Halo position={[0, 2.5, 0.05]} size={0.9} color="#ff6a5a" opacity={0.6} />
-      <group position={[-0.74, 0, -0.14]} rotation={[0, 0.45, 0]} scale={0.76}>
+      {/* two smaller cabinets angled in behind the hero machine; placed so they clear it (and the lever's swing) and stay inside r = 1.2 */}
+      <group position={[-SIDE_X, 0, SIDE_Z]} rotation={[0, SIDE_RY, 0]} scale={SIDE_S}>
         <KitMeshes built={slotSide("v", "#7a4fd6")} />
       </group>
-      <group position={[0.74, 0, -0.14]} rotation={[0, -0.45, 0]} scale={0.76}>
+      <group position={[SIDE_X, 0, SIDE_Z]} rotation={[0, -SIDE_RY, 0]} scale={SIDE_S}>
         <KitMeshes built={slotSide("t", "#2aa391")} />
       </group>
     </>
@@ -141,6 +154,8 @@ const vpKit = (bare = false) =>
     // tilted screen housing
     k.at([0, 1.62, 0.05], [-0.2, 0, 0], null, () => {
       k.box(0.92, 0.84, 0.2, dark, [0, 0, 0], { r: 0.06 });
+      // neck: carries the housing down into the cabinet (there was an open gap between them from the side and back)
+      k.box(0.8, 0.26, 0.18, dark, [0, -0.5, 0], { r: 0.02 });
       k.box(0.78, 0.7, 0.03, "#0b2c8a", [0, 0, 0.1], { layer: "scr", i: 0.85 });
       // paytable bars
       for (let i = 0; i < 4; i++) k.box(0.62 - i * 0.08, 0.012, 0.01, i === 0 ? C.gold : C.lemon, [0, 0.31 - i * 0.03, 0.12], { layer: "scr", i: 1.4 });
@@ -190,17 +205,18 @@ const kenoBase = () =>
     k.cyl(0.52, 0.52, 0.64, C.pink, [0, 0.42, 0], { seg: 28 });
     k.cyl(0.535, 0.535, 0.045, C.gold, [0, 0.3, 0], { seg: 28 });
     k.cyl(0.535, 0.535, 0.045, C.gold, [0, 0.62, 0], { seg: 28 });
-    k.cyl(0.6, 0.58, 0.07, C.goldDeep, [0, 0.78, 0], { seg: 28 });
-    // forks holding the cage
+    k.cyl(0.66, 0.62, 0.07, C.goldDeep, [0, 0.78, 0], { seg: 36 });
+    // forks holding the cage (their feet stay on the counter top)
     for (const s of [-1, 1]) {
       k.box(0.06, 0.72, 0.1, C.goldDeep, [s * 0.58, 1.15, 0], { r: 0.02 });
       k.box(0.1, 0.1, 0.16, C.gold, [s * 0.58, 1.5, 0], { r: 0.03 });
-      k.box(0.12, 0.06, 0.2, C.goldDeep, [s * 0.58, 0.82, 0], { r: 0.02 });
+      k.box(0.12, 0.06, 0.18, C.goldDeep, [s * 0.58, 0.82, 0], { r: 0.02 });
     }
-    // ball chute + tray
-    k.cyl(0.05, 0.05, 0.5, "#cfeaff", [0.3, 1.1, 0.42], { rot: [P / 2 - 0.4, 0, 0], seg: 10 });
-    k.box(0.5, 0.05, 0.16, C.goldDeep, [0.25, 0.86, 0.5], { r: 0.02 });
-    for (let i = 0; i < 4; i++) k.sph(0.048, [C.red, C.lemon, C.cyan, C.lime][i], [0.07 + i * 0.1, 0.93, 0.5], { seg: 10 });
+    // ball tray on the counter top, with the draw chute resting on it and propped under the cage
+    k.box(0.5, 0.05, 0.13, C.goldDeep, [0.18, 0.84, 0.4], { r: 0.02 });
+    for (let i = 0; i < 4; i++) k.sph(0.048, [C.red, C.lemon, C.cyan, C.lime][i], [-0.02 + i * 0.1, 0.913, 0.4], { seg: 10 });
+    k.cyl(0.05, 0.05, 0.34, "#cfeaff", [0.38, 0.98, 0.25], { rot: [-1.19, 0, 0], seg: 12 });
+    k.cyl(0.018, 0.018, 0.2, C.goldDeep, [0.38, 0.915, 0.1], { seg: 8 });
     // numbered board
     k.box(0.07, 1.0, 0.07, C.goldDeep, [-0.55, 0.5, -0.86], { r: 0.02 });
     k.box(0.07, 1.0, 0.07, C.goldDeep, [0.55, 0.5, -0.86], { r: 0.02 });
@@ -221,7 +237,7 @@ const kenoCage = () =>
       const r = Math.sqrt(0.25 - s * s);
       k.tor(r, 0.014, C.gold, [s, 0, 0], { rot: [0, P / 2, 0], seg: 28 });
     }
-    k.cyl(0.02, 0.02, 1.3, C.goldDeep, [0, 0, 0], { rot: [0, 0, P / 2], seg: 8 });
+    k.cyl(0.02, 0.02, 1.36, C.goldDeep, [0.03, 0, 0], { rot: [0, 0, P / 2], seg: 8 });
     // crank
     k.cyl(0.14, 0.14, 0.03, C.pink, [0.7, 0, 0], { rot: [0, 0, P / 2], seg: 16 });
     k.cyl(0.015, 0.015, 0.1, C.goldDeep, [0.74, 0.12, 0], { rot: [0, 0, P / 2], seg: 6 });
@@ -295,7 +311,8 @@ const wheelFace = () =>
         const col = i === 0 ? C.gold : WEDGE_COLORS[i % 6];
         k.wedge(0.93, 0.09, i * step, step * 0.985, col, [0, 0, 0], { seg: 6, layer: "glow", i: 0.82 });
       }
-      k.cyl(0.95, 0.95, 0.07, C.goldDeep, [0, -0.01, 0], { seg: 40 });
+      // back plate: sits 0.015 behind the wedges' back face (it was coplanar with them and z-fought from behind)
+      k.cyl(0.95, 0.95, 0.075, C.goldDeep, [0, -0.0225, 0], { seg: 48 });
     });
     for (let i = 0; i < N; i++) {
       const a = (i + 0.5) * step;

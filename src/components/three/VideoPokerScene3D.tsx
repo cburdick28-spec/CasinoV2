@@ -3,24 +3,21 @@
 import { Card3D, FeltTable3D } from "./Card3D";
 import type { Card } from "@/lib/types";
 
-const SPACING = 0.66;
+const SPACING = 0.72;
 
 /**
- * 3D video poker table: 5 cards laid out in a row. A card the player has
- * marked "held" is lifted slightly off the felt and gets a glowing gold
- * highlight plane beneath it, so held vs. not-held reads clearly in 3D in
- * addition to the DOM "HELD" label / outline already shown under each card.
+ * 3D video poker row (the /games/videopoker page): 5 cards standing in a row. A card the player has marked "held" is
+ * lifted off the felt and gets a glowing gold plate under it, so held vs. not-held reads clearly in 3D in addition to
+ * the DOM "HELD" label / outline already shown under each card. (The walkable casino draws the cards on the cabinet
+ * screen in walk/games/videopoker.tsx.)
  */
 export default function VideoPokerScene3D({
   hand,
   holds,
-  felt = true,
   onToggle,
 }: {
   hand: (Card | null)[];
   holds: boolean[];
-  /** The round felt under the cards (off when the cards float in front of a cabinet screen). */
-  felt?: boolean;
   /** Makes each card clickable (hold toggle). */
   onToggle?: (index: number) => void;
 }) {
@@ -28,7 +25,7 @@ export default function VideoPokerScene3D({
 
   return (
     <>
-      {felt && <FeltTable3D color="#0b3d2e" radius={2.4} />}
+      <FeltTable3D color="#0b3d2e" radius={2.4} rail="#1a2a4a" />
       {cards.map((c, i) => {
         const x = (i - (cards.length - 1) / 2) * SPACING;
         const held = Boolean(holds[i]);
@@ -47,18 +44,12 @@ export default function VideoPokerScene3D({
             onPointerOut={onToggle ? () => void (document.body.style.cursor = "auto") : undefined}
           >
             {held && (
-              <mesh position={[x, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[0.72, 0.98]} />
-                <meshStandardMaterial
-                  color="#ffd54a"
-                  emissive="#ffd54a"
-                  emissiveIntensity={0.7}
-                  transparent
-                  opacity={0.45}
-                />
+              <mesh position={[x, 0.006, 0.38]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[0.78, 0.5]} />
+                <meshStandardMaterial color="#ffd54a" emissive="#ffd54a" emissiveIntensity={0.7} transparent opacity={0.5} depthWrite={false} />
               </mesh>
             )}
-            <Card3D card={c} position={[x, held ? 0.16 : 0.02, 0]} delay={i * 0.08} />
+            <Card3D card={c} position={[x, held ? 0.16 : 0, 0]} delay={i * 0.08} />
           </group>
         );
       })}

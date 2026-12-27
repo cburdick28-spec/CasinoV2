@@ -206,14 +206,15 @@ export function Stage() {
   const shown = v.crashed !== null ? v.crashed : v.cashedOutAt !== null ? v.cashedOutAt : v.multiplier;
   return (
     <>
-      <group position={[0, 0.84, 0.1]} scale={0.55}>
-        <CrashScene3D pad={false} active={v.active} multiplier={v.multiplier} crashed={v.crashed} cashedOutAt={v.cashedOutAt} />
+      {/* the pad top is y 0.4; the rocket is the same size as the model on the station, with its climb held under the 5.5 m ceiling */}
+      <group position={[0, 0.4, 0]}>
+        <CrashScene3D pad={false} maxClimb={2.7} active={v.active} multiplier={v.multiplier} crashed={v.crashed} cashedOutAt={v.cashedOutAt} />
       </group>
       <Suspense fallback={null}>
         <Text
           font={FONT_URL}
-          position={[1.0, 3.0, 0.2]}
-          fontSize={0.5}
+          position={[0.95, 3.4, 0.2]}
+          fontSize={0.42}
           anchorX="left"
           anchorY="middle"
           color={color}
@@ -226,7 +227,7 @@ export function Stage() {
         {(v.crashed !== null || v.cashedOutAt !== null) && (
           <Text
             font={FONT_URL}
-            position={[1.0, 2.55, 0.2]}
+            position={[0.95, 3.02, 0.2]}
             fontSize={0.22}
             anchorX="left"
             anchorY="middle"

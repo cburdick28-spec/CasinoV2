@@ -201,22 +201,32 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing mines board, tilted toward the player on top of the pedestal. Tiles are clickable. */
+/**
+ * The mines board in its console housing, tilted toward the player and carried on a short neck from the pedestal
+ * (pedestal top y 0.89). Tiles are clickable.
+ */
 export function Stage() {
   const view = useGameView<View>();
   const busy = useGameSession((s) => s.busy);
   if (!view) return null;
   return (
-    <group position={[0, 1.02, 0.12]} rotation={[0.36, 0, 0]} scale={0.26}>
-      <MinesScene3D
-        gridSize={GRID_SIZE}
-        cols={5}
-        revealed={view.state?.revealed ?? view.finished}
-        mines={view.mines}
-        flashTile={view.flashTile}
-        disabled={!view.state || busy}
-        onReveal={(t) => dispatchAction(`tileidx:${t}`)}
-      />
+    <group>
+      <mesh position={[0, 0.97, 0.12]}>
+        <cylinderGeometry args={[0.11, 0.16, 0.16, 20]} />
+        <meshStandardMaterial color="#17566a" roughness={0.6} />
+      </mesh>
+      <group position={[0, 1.07, 0.12]} rotation={[0.36, 0, 0]} scale={0.26}>
+        <MinesScene3D
+          gridSize={GRID_SIZE}
+          cols={5}
+          frame
+          revealed={view.state?.revealed ?? view.finished}
+          mines={view.mines}
+          flashTile={view.flashTile}
+          disabled={!view.state || busy}
+          onReveal={(t) => dispatchAction(`tileidx:${t}`)}
+        />
+      </group>
     </group>
   );
 }

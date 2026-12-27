@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ROOMS, WALL_THICKNESS, WARDROBES, roomAt } from "../world";
 import { blob, dotSprite, label } from "./textures";
 import type { BarrelSpot, BenchSpot, CrateSpot, LanternSpot, PlantSpot, PoufSpot, RopeSpot, SofaSpot } from "./placements";
 
@@ -211,9 +212,9 @@ export function Halos({ items, k = 0.9 }: { items: Item[]; k?: number }) {
 
 /* ------------------------------------------------------------ blobs */
 
-/** Fake contact shadows: dark radial blobs laid on the floor. */
-export function Blobs({ spots }: { spots: { x: number; z: number; r: number; y?: number }[] }) {
-  const items = useMemo<Item[]>(() => spots.map((s) => ({ p: [s.x, s.y ?? 0.014, s.z], s: s.r * 2, rx: -Math.PI / 2 })), [spots]);
+/** Fake contact shadows: dark radial blobs laid on the floor. `w`/`d` (metres) stretch one into an oval for long things. */
+export function Blobs({ spots }: { spots: { x: number; z: number; r: number; y?: number; w?: number; d?: number }[] }) {
+  const items = useMemo<Item[]>(() => spots.map((s) => ({ p: [s.x, s.y ?? 0.014, s.z], s: s.w || s.d ? [s.w ?? s.r * 2, s.d ?? s.r * 2, 1] : s.r * 2, rx: -Math.PI / 2 })), [spots]);
   const map = useMemo(() => blob(), []);
   return (
     <Inst items={items}>
@@ -234,6 +235,20 @@ const LEAF_OFFS: [number, number, number, number][] = [
   [0.18, 1.42, 0.22, 0.32],
 ];
 
+/** Where a standing thing at (x, z) must stay: the inside faces of the walls round its room (walls are centred on the room edge). */
+function roomFaces(x: number, z: number) {
+  const id = roomAt(x, z);
+  if (!id) return null;
+  const b = ROOMS[id].bounds;
+  const t = WALL_THICKNESS / 2;
+  return { minX: b.minX + t, maxX: b.maxX - t, minZ: b.minZ + t, maxZ: b.maxZ - t };
+}
+
+const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+
+const _pe = new THREE.Euler();
+const _pm = new THREE.Matrix4();
+
 export function Plants({ spots }: { spots: PlantSpot[] }) {
   const { pots, leaves, trunks } = useMemo(() => {
     const pots: Item[] = [];
@@ -241,21 +256,30 @@ export function Plants({ spots }: { spots: PlantSpot[] }) {
     const trunks: Item[] = [];
     spots.forEach((sp, i) => {
       const s = sp.s ?? 1;
+      const faces = roomFaces(sp.x, sp.z);
       pots.push({ p: [sp.x, 0.26 * s, sp.z], s, c: sp.pot ?? "#c4623a" });
       trunks.push({ p: [sp.x, 0.7 * s, sp.z], s: [s, s, s] });
       // three silhouettes: round bush, tall slender palm, low wide fern
-      const v = i % 3;
-      const spreadXZ = v === 1 ? 0.55 : v === 2 ? 1.5 : 1;
+      const v = sp.kind ?? i % 3;
+      const spreadXZ = v === 1 ? 0.55 : v === 2 ? 1.25 : 1;
       const stretchY = v === 1 ? 1.45 : v === 2 ? 0.6 : 1;
       LEAF_OFFS.forEach(([ox, oy, oz, r], j) => {
         const rr = r * s * (1 + 0.08 * ((i + j) % 3));
-        leaves.push({
-          p: [sp.x + ox * s * spreadXZ, oy * s * stretchY + 0.2 * s, sp.z + oz * s * spreadXZ],
-          s: v === 1 ? [rr * 0.7, rr * 1.5, rr * 0.7] : v === 2 ? [rr * 1.25, rr * 0.55, rr * 1.25] : rr,
-          ry: i + j,
-          rx: j * 0.4,
-          c: GREENS[(i * 2 + j) % GREENS.length],
-        });
+        const sc: Vec3 = v === 1 ? [rr * 0.7, rr * 1.5, rr * 0.7] : v === 2 ? [rr * 1.15, rr * 0.55, rr * 1.15] : [rr, rr, rr];
+        const ry = i + j;
+        const rx = j * 0.4;
+        let lx = sp.x + ox * s * spreadXZ;
+        let lz = sp.z + oz * s * spreadXZ;
+        // keep every leaf inside the room: slide it along the wall instead of letting it poke through
+        if (faces) {
+          _pm.makeRotationFromEuler(_pe.set(rx, ry, 0));
+          const e = _pm.elements;
+          const ex = Math.hypot(e[0] * sc[0], e[4] * sc[1], e[8] * sc[2]);
+          const ez = Math.hypot(e[2] * sc[0], e[6] * sc[1], e[10] * sc[2]);
+          lx = clamp(lx, faces.minX + ex + 0.02, faces.maxX - ex - 0.02);
+          lz = clamp(lz, faces.minZ + ez + 0.02, faces.maxZ - ez - 0.02);
+        }
+        leaves.push({ p: [lx, oy * s * stretchY + 0.2 * s, lz], s: sc, ry, rx, c: GREENS[(i * 2 + j) % GREENS.length] });
       });
     });
     return { pots, leaves, trunks };
@@ -419,9 +443,9 @@ function BenchOne({ b }: { b: BenchSpot }) {
     () => [
       { p: [0, 0.44, 0], s: [b.len, 0.16, 0.6], c: b.c },
       { p: [0, 0.7, -0.27], s: [b.len, 0.5, 0.12], c: b.c, rx: -0.15 },
-      { p: [0, 0.2, 0], s: [b.len - 0.2, 0.36, 0.5], c: DARKWOOD },
-      { p: [-(b.len / 2 + 0.04), 0.5, -0.05], s: [0.1, 0.62, 0.7], c: GOLDC },
-      { p: [b.len / 2 + 0.04, 0.5, -0.05], s: [0.1, 0.62, 0.7], c: GOLDC },
+      { p: [0, 0.19, 0], s: [b.len - 0.2, 0.38, 0.5], c: DARKWOOD },
+      { p: [-(b.len / 2 + 0.04), 0.4, -0.05], s: [0.1, 0.8, 0.7], c: GOLDC },
+      { p: [b.len / 2 + 0.04, 0.4, -0.05], s: [0.1, 0.8, 0.7], c: GOLDC },
     ],
     [b]
   );
@@ -435,12 +459,12 @@ function BenchOne({ b }: { b: BenchSpot }) {
 function SofaOne({ b }: { b: SofaSpot }) {
   const specs = useMemo<BoxSpec[]>(
     () => [
-      { p: [0, 0.25, 0], s: [b.len, 0.4, 0.9], c: "#7a4a2a" },
+      { p: [0, 0.2, 0], s: [b.len, 0.4, 0.9], c: "#7a4a2a" },
       { p: [0, 0.55, 0.08], s: [b.len - 0.5, 0.3, 0.7], c: b.c },
       { p: [0, 0.85, -0.34], s: [b.len, 0.7, 0.22], c: b.c },
       { p: [-(b.len / 2 - 0.14), 0.62, 0], s: [0.28, 0.6, 0.9], c: b.c },
       { p: [b.len / 2 - 0.14, 0.62, 0], s: [0.28, 0.6, 0.9], c: b.c },
-      { p: [b.len / 2 - 0.9, 0.78, 0.0], s: [0.4, 0.4, 0.14], c: "#f4c95d", ry: 0.4, rz: 0.2 },
+      { p: [b.len / 2 - 0.9, 0.88, -0.1], s: [0.4, 0.4, 0.14], c: "#f4c95d", rx: -0.3, ry: 0.3 },
     ],
     [b]
   );
@@ -496,59 +520,98 @@ export function RoundTable({ x, z, r, c }: { x: number; z: number; r: number; c:
 
 const BOTTLES = ["#3fae6b", "#e0883a", "#c4283a", "#e8d27a", "#4a7bd0", "#b06ad0"];
 
-/** Bar counter with a back shelf of bottles. Local +z faces the customers, long axis is x. */
+/**
+ * Bar counter with a back bar of bottles. Local +z faces the customers, long axis is x, the back of the unit is at z = -1.16
+ * (it is placed 1.17 m from the wall). Everything is supported: stools stand on a pole and base, the foot rail is bracketed to
+ * the front panel, bottles stand on the shelves and the neon sits under the cornice that crowns the back bar.
+ */
 export function Bar({ x, z, ry, len, kind, accent }: { x: number; z: number; ry: number; len: number; kind: "bar" | "cage"; accent: string }) {
-  const { bottles, stools, std, glow } = useMemo(() => {
+  const { bottles, necks, seats, poles, bases, std, glow } = useMemo(() => {
     const bottles: Item[] = [];
-    const stools: Item[] = [];
+    const necks: Item[] = [];
+    const SHELF = [1.455, 1.95]; // tops of the two shelf boards
     const n = Math.floor(len / 0.32);
     for (let i = 0; i < n; i++) {
       const bx = -len / 2 + 0.25 + (i * (len - 0.5)) / Math.max(1, n - 1);
-      for (const [y, off] of [
-        [1.38, 0],
-        [1.98, 1],
-      ])
-        bottles.push({ p: [bx, y + 0.17, -0.95], s: [1, 0.85 + ((i + off) % 3) * 0.12, 1], c: BOTTLES[(i * 2 + off) % BOTTLES.length] });
+      SHELF.forEach((top, row) => {
+        const sy = 0.85 + ((i + row) % 3) * 0.12;
+        const c = BOTTLES[(i * 2 + row) % BOTTLES.length];
+        bottles.push({ p: [bx, top + 0.13 * sy, -0.95], s: [1, sy, 1], c });
+        necks.push({ p: [bx, top + 0.32 * sy, -0.95], s: [1, sy, 1], c });
+      });
     }
+    const seats: Item[] = [];
+    const poles: Item[] = [];
+    const bases: Item[] = [];
     const sn = Math.max(2, Math.floor(len / 1.3));
-    for (let i = 0; i < sn; i++) stools.push({ p: [-len / 2 + 0.7 + (i * (len - 1.4)) / Math.max(1, sn - 1), 0.55, 0.95] });
+    for (let i = 0; i < sn; i++) {
+      const sx = -len / 2 + 0.7 + (i * (len - 1.4)) / Math.max(1, sn - 1);
+      seats.push({ p: [sx, 0.74, 0.9] });
+      poles.push({ p: [sx, 0.36, 0.9] });
+      bases.push({ p: [sx, 0.025, 0.9] });
+    }
+    const dark = "#2a2230";
     const std: BoxSpec[] = [
-      { p: [0, 0.55, 0], s: [len, 1.1, 0.7], c: WOOD },
-      { p: [0, 0.55, 0.36], s: [len - 0.3, 0.8, 0.04], c: "#8a4f2e" },
-      { p: [0, 1.13, 0.05], s: [len + 0.2, 0.1, 0.95], c: "#2a2230" },
-      { p: [0, 0.3, 0.52], s: [len, 0.07, 0.07], c: GOLDC },
-      { p: [0, 1.4, -0.95], s: [len, 0.07, 0.4], c: WOOD },
-      { p: [0, 2.0, -0.95], s: [len, 0.07, 0.4], c: WOOD },
-      { p: [0, 1.4, -1.13], s: [len, 1.5, 0.06], c: "#4a2a18" },
+      // front of the counter: toe kick, body, raised panels split by gold fillets
+      { p: [0, 0.07, -0.02], s: [len - 0.1, 0.14, 0.6], c: "#2a170e" },
+      { p: [0, 0.63, 0], s: [len, 1.0, 0.7], c: WOOD },
+      { p: [0, 0.64, 0.365], s: [len - 0.3, 0.74, 0.03], c: "#8a4f2e" },
+      { p: [0, 1.04, 0.365], s: [len - 0.2, 0.05, 0.05], c: GOLDC },
+      { p: [0, 0.25, 0.365], s: [len - 0.2, 0.05, 0.05], c: GOLDC },
+      // counter top with a brass nosing
+      { p: [0, 1.13, 0.05], s: [len + 0.2, 0.1, 0.95], c: dark },
+      { p: [0, 1.15, 0.545], s: [len + 0.2, 0.06, 0.04], c: GOLDC },
+      // foot rail, held off the panel by small brackets
+      { p: [0, 0.3, 0.5], s: [len - 0.1, 0.06, 0.06], c: GOLDC },
+      // back bar: carcass, back panel, two shelves, cornice
       { p: [0, 0.7, -0.95], s: [len, 1.4, 0.4], c: "#5a3320" },
+      { p: [0, 1.43, -0.95], s: [len + 0.04, 0.05, 0.44], c: WOOD },
+      { p: [0, 1.71, -1.13], s: [len, 2.02, 0.06], c: "#4a2a18" },
+      { p: [0, 1.925, -0.95], s: [len, 0.05, 0.4], c: WOOD },
+      { p: [0, 2.57, -0.925], s: [len + 0.1, 0.3, 0.5], c: "#3a2014" },
+      { p: [0, 2.74, -0.925], s: [len + 0.16, 0.04, 0.56], c: GOLDC },
     ];
+    const brackets = Math.max(2, Math.floor(len / 1.5) + 1);
+    for (let i = 0; i < brackets; i++) std.push({ p: [-len / 2 + 0.3 + (i * (len - 0.6)) / Math.max(1, brackets - 1), 0.3, 0.44], s: [0.05, 0.05, 0.16], c: GOLDC });
     const gc = hdr("#ffb347", 2.0);
     const glow: BoxSpec[] = [
-      { p: [0, 0.06, 0.4], s: [len - 0.2, 0.04, 0.03], c: hdr(accent, 1.8) },
-      { p: [0, 1.34, -0.74], s: [len - 0.2, 0.03, 0.03], c: gc },
-      { p: [0, 1.94, -0.74], s: [len - 0.2, 0.03, 0.03], c: gc },
-      { p: [0, 2.52, -0.95], s: [len, 0.05, 0.05], c: hdr(accent, 1.8) },
+      { p: [0, 0.06, 0.39], s: [len - 0.2, 0.04, 0.03], c: hdr(accent, 1.8) },
+      { p: [0, 1.4, -0.74], s: [len - 0.2, 0.03, 0.03], c: gc },
+      { p: [0, 1.9, -0.74], s: [len - 0.2, 0.03, 0.03], c: gc },
+      { p: [0, 2.41, -0.69], s: [len - 0.1, 0.04, 0.04], c: hdr(accent, 1.8) },
     ];
     if (kind === "cage") {
       for (let i = 0; i < Math.floor(len / 0.25); i++) std.push({ p: [-len / 2 + 0.15 + i * 0.25, 1.65, 0.1], s: [0.025, 1.0, 0.025], c: GOLDC });
       std.push({ p: [0, 2.18, 0.1], s: [len, 0.08, 0.1], c: GOLDC });
       std.push({ p: [0, 1.19, 0.1], s: [len, 0.06, 0.1], c: GOLDC });
     }
-    return { bottles, stools, std, glow };
+    return { bottles, necks, seats, poles, bases, std, glow };
   }, [len, kind, accent]);
   return (
     <group position={[x, 0, z]} rotation={[0, ry, 0]}>
       <Boxes specs={std} />
       <Boxes specs={glow} glow />
       <Inst items={bottles}>
-        <cylinderGeometry args={[0.055, 0.075, 0.34, 7]} />
+        <cylinderGeometry args={[0.052, 0.062, 0.26, 8]} />
         <meshStandardMaterial roughness={0.2} emissive="#222" />
       </Inst>
-      <Inst items={stools}>
-        <cylinderGeometry args={[0.24, 0.2, 0.1, 10]} />
+      <Inst items={necks}>
+        <cylinderGeometry args={[0.02, 0.03, 0.12, 6]} />
+        <meshStandardMaterial roughness={0.2} emissive="#222" />
+      </Inst>
+      <Inst items={seats}>
+        <cylinderGeometry args={[0.22, 0.2, 0.1, 14]} />
         <meshStandardMaterial color="#b4423f" roughness={0.6} />
       </Inst>
-      <Blobs spots={[{ x: 0, z: 0.1, r: len * 0.62 }]} />
+      <Inst items={poles}>
+        <cylinderGeometry args={[0.035, 0.035, 0.7, 8]} />
+        <meshStandardMaterial color="#f0c15a" roughness={0.4} emissive="#3a2600" />
+      </Inst>
+      <Inst items={bases}>
+        <cylinderGeometry args={[0.19, 0.21, 0.05, 14]} />
+        <meshStandardMaterial color="#f0c15a" roughness={0.4} emissive="#3a2600" />
+      </Inst>
+      <Blobs spots={[{ x: 0, z: 0.05, r: 1, w: len + 1.4, d: 3.0 }]} />
     </group>
   );
 }
@@ -602,17 +665,49 @@ export function Ropes({ spots, rope = "#c4283a" }: { spots: RopeSpot[]; rope?: s
 
 /* ------------------------------------------------------- wall frames */
 
-export function Frame({ position, ry, w, h, texture, lit = true, frame = "#e6b04f" }: { position: Vec3; ry: number; w: number; h: number; texture: THREE.Texture; lit?: boolean; frame?: string }) {
+/** True when a picture hung at `position` (on a wall facing `ry`) would sit behind a Style Studio mirror, sign or rack on that wall. */
+function behindStudio(position: Vec3, ry: number, w: number, h: number) {
+  const nx = Math.sin(ry);
+  const nz = Math.cos(ry);
+  for (const s of WARDROBES) {
+    if (Math.abs(nx - Math.sin(s.yaw)) > 0.1 || Math.abs(nz - Math.cos(s.yaw)) > 0.1) continue; // another wall
+    const dx = position[0] - s.position[0];
+    const dz = position[2] - s.position[1];
+    if (Math.abs(dx * nx + dz * nz) > 0.6) continue; // not hanging on the studio's wall
+    const along = Math.abs(dx * nz - dz * nx);
+    if (along < w / 2 + 0.12 + 1.6 && position[1] - h / 2 - 0.12 < 3.4) return true;
+  }
+  return false;
+}
+
+/** Slides a picture along its wall so its frame never reaches into the corner walls (a frame hung too close to a corner pokes through the next wall). */
+function insideCorners(position: Vec3, ry: number, w: number): Vec3 {
+  const nx = Math.sin(ry);
+  const nz = Math.cos(ry);
+  const faces = roomFaces(position[0] + nx * 0.5, position[2] + nz * 0.5);
+  if (!faces) return position;
+  const half = w / 2 + 0.12 + 0.06;
+  if (Math.abs(nz) > 0.5) return [clamp(position[0], faces.minX + half, faces.maxX - half), position[1], position[2]];
+  return [position[0], position[1], clamp(position[2], faces.minZ + half, faces.maxZ - half)];
+}
+
+export function Frame({ position: wanted, ry, w, h, texture, lit = true, frame = "#e6b04f" }: { position: Vec3; ry: number; w: number; h: number; texture: THREE.Texture; lit?: boolean; frame?: string }) {
+  const position = insideCorners(wanted, ry, w);
   const lw = Math.min(w * 0.7, 1.4);
   const { std, glow } = useMemo(() => {
     const std: BoxSpec[] = [
       { p: [0, 0, 0.03], s: [w + 0.24, h + 0.24, 0.07], c: frame },
       { p: [0, 0, 0.07], s: [w + 0.06, h + 0.06, 0.04], c: "#2a1a10" },
     ];
-    if (lit) std.push({ p: [0, h / 2 + 0.3, 0.2], s: [lw, 0.06, 0.14], c: DARKWOOD });
+    if (lit) {
+      std.push({ p: [0, h / 2 + 0.3, 0.2], s: [lw, 0.06, 0.14], c: DARKWOOD });
+      // two arms carry the picture light out from the wall
+      for (const sx of [-1, 1]) std.push({ p: [sx * (lw / 2 - 0.08), h / 2 + 0.3, 0.1], s: [0.035, 0.035, 0.2], c: DARKWOOD });
+    }
     const glow: BoxSpec[] = lit ? [{ p: [0, h / 2 + 0.265, 0.2], s: [lw - 0.1, 0.02, 0.08], c: hdr("#ffd9a0", 2.0) }] : [];
     return { std, glow };
   }, [w, h, lit, lw, frame]);
+  if (behindStudio(position, ry, w, h)) return null;
   return (
     <group position={position} rotation={[0, ry, 0]}>
       <Boxes specs={std} roughness={0.5} />
@@ -649,7 +744,18 @@ export function Chandelier({ position, radius = 1.6, bulbs = 12, color = "#ffd9a
       }
     }
     crystals.push({ p: [0, -tiers * 0.55 - 0.1, 0], s: [1.6, 2.6, 1.6] });
-    return { bulbI, crystals, halos };
+    // brass arms from the central hub out to every ring, so the rings are held up instead of floating
+    const spokes: Item[] = [];
+    for (let t = 0; t < tiers; t++) {
+      const r = radius * (1 - t * 0.4);
+      const n = r > 2 ? 8 : 6;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + t * 0.3 + 0.2;
+        const len = r - 0.12;
+        spokes.push({ p: [Math.cos(a) * (len / 2 + 0.12), -t * 0.55, Math.sin(a) * (len / 2 + 0.12)], s: [1, len, 1], rz: Math.PI / 2, ry: -a });
+      }
+    }
+    return { bulbI, crystals, halos, spokes };
   }, [radius, bulbs, tiers]);
   const halos = useMemo<Item[]>(() => {
     const out: Item[] = [{ p: [position[0], position[1] - 0.3, position[2]], s: radius * 2.4, c: color }];
@@ -658,8 +764,9 @@ export function Chandelier({ position, radius = 1.6, bulbs = 12, color = "#ffd9a
   return (
     <>
       <group position={position}>
-        <mesh position={[0, drop / 2 + 0.2, 0]}>
-          <cylinderGeometry args={[0.025, 0.025, drop, 5]} />
+        {/* rod from the hub up to the ceiling (callers hang the chandelier drop + 0.3 m below it) */}
+        <mesh position={[0, 0.1 + (drop + 0.22) / 2, 0]}>
+          <cylinderGeometry args={[0.025, 0.025, drop + 0.22, 6]} />
           <meshStandardMaterial color="#3a2417" />
         </mesh>
         <group ref={g}>
@@ -673,6 +780,10 @@ export function Chandelier({ position, radius = 1.6, bulbs = 12, color = "#ffd9a
             <cylinderGeometry args={[0.1, 0.18, 0.9, 8]} />
             <meshStandardMaterial color="#f0c15a" roughness={0.4} emissive="#5a3a00" />
           </mesh>
+          <Inst items={parts.spokes}>
+            <cylinderGeometry args={[0.028, 0.028, 1, 5]} />
+            <meshStandardMaterial color="#f0c15a" roughness={0.4} emissive="#5a3a00" />
+          </Inst>
           <Inst items={parts.bulbI}>
             <sphereGeometry args={[0.1, 8, 6]} />
             <meshBasicMaterial color={hdr(color, 2.4)} toneMapped={false} />
@@ -747,10 +858,23 @@ export function wallLanternItems(items: { x: number; y: number; z: number; ry: n
   return { lanterns, brackets };
 }
 
+let bracketGeo: THREE.BufferGeometry | null = null;
+/** Wall bracket in the frame wallLanternItems uses: origin 0.14 m out from the wall along the local +z (the wall face is at z = -0.14). */
+function bracketGeometry() {
+  if (bracketGeo) return bracketGeo;
+  const parts = [
+    new THREE.BoxGeometry(0.06, 0.06, 0.3), // arm, tip lands inside the lantern core
+    new THREE.BoxGeometry(0.15, 0.22, 0.03).translate(0, 0.04, -0.125), // back plate flat on the wall
+    new THREE.BoxGeometry(0.035, 0.035, 0.16).rotateX(-0.69).translate(0, -0.05, -0.06), // brace from the plate up to the arm
+  ];
+  bracketGeo = mergeGeometries(parts);
+  return bracketGeo!;
+}
+
 export function Brackets({ items }: { items: Item[] }) {
   return (
     <Inst items={items}>
-      <boxGeometry args={[0.07, 0.07, 0.3]} />
+      <primitive object={bracketGeometry()} attach="geometry" />
       <meshStandardMaterial color="#3a2417" roughness={0.8} />
     </Inst>
   );

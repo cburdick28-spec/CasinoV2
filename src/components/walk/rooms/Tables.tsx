@@ -30,7 +30,7 @@ function Pendants() {
       const [x, z] = s.position;
       shades.push({ p: [x, 4.55, z], c: "#1f7a58" });
       glows.push({ p: [x, 4.3, z], rx: Math.PI / 2 });
-      cords.push({ p: [x, 5.55, z], s: [1, 2.0, 1] });
+      cords.push({ p: [x, 5.275, z], s: [1, 1.45, 1] }); // ends at the ceiling (y 6) instead of poking through it
       halos.push({ p: [x, 4.2, z], s: 2.6, c: "#ffd9a0" });
     }
     return { shades, glows, cords, halos };
@@ -38,19 +38,19 @@ function Pendants() {
   return (
     <>
       <Inst items={shades}>
-        <cylinderGeometry args={[0.28, 1.0, 0.6, 18, 1, true]} />
+        <cylinderGeometry args={[0.28, 1.0, 0.6, 40, 1, true]} />
         <meshStandardMaterial roughness={0.35} side={THREE.DoubleSide} emissive="#0c3a28" />
       </Inst>
       <Inst items={shades.map((s) => ({ p: [s.p[0], 4.26, s.p[2]] as [number, number, number], rx: Math.PI / 2 }))}>
-        <torusGeometry args={[1.0, 0.04, 6, 24]} />
+        <torusGeometry args={[1.0, 0.04, 8, 48]} />
         <meshStandardMaterial color="#f0c15a" roughness={0.4} emissive="#5a3a00" />
       </Inst>
       <Inst items={glows}>
-        <circleGeometry args={[0.95, 18]} />
+        <circleGeometry args={[0.95, 40]} />
         <meshBasicMaterial color={hdr("#ffe3b0", 1.6)} toneMapped={false} side={THREE.DoubleSide} />
       </Inst>
       <Inst items={cords}>
-        <cylinderGeometry args={[0.02, 0.02, 1, 4]} />
+        <cylinderGeometry args={[0.02, 0.02, 1, 6]} />
         <meshStandardMaterial color="#2a1a10" />
       </Inst>
       <Halos items={halos} k={0.5} />
@@ -65,7 +65,8 @@ function CeilingWork() {
     for (const x of [-15.6, -8, 0, 8, 15.6]) out.push({ p: [x, H - 0.22, -22], s: [0.5, 0.44, 23.8] });
     return out;
   }, []);
-  const strips = useMemo<Item[]>(() => [-17, -23, -29].map((z) => ({ p: [0, H - 0.47, z + 0.0], s: [31, 0.03, 0.08] })), []);
+  // the glowing strip is tucked just into the underside of its beam (beam bottom is at H - 0.44)
+  const strips = useMemo<Item[]>(() => [-17, -23, -29].map((z) => ({ p: [0, H - 0.445, z + 0.0], s: [31, 0.03, 0.08] })), []);
   const stripHalos = useMemo<Item[]>(() => {
     const out: Item[] = [];
     for (const z of [-17, -23, -29]) for (let x = -12; x <= 12; x += 6) out.push({ p: [x, H - 0.6, z], s: 2.4, c: "#ffcf80" });
@@ -123,7 +124,7 @@ export default function Tables() {
       <Frame position={[13.8, 3.5, -33.8]} ry={0} w={1.6} h={2.0} texture={art("sun")} />
       {/* east lounge art */}
       <Frame position={[15.8, 3.3, -14.4]} ry={-Math.PI / 2} w={1.6} h={2.0} texture={art("horse")} />
-      <Frame position={[15.8, 3.3, -11.8]} ry={-Math.PI / 2} w={1.2} h={1.5} texture={art("crown")} />
+      <Frame position={[15.8, 3.3, -11.2]} ry={-Math.PI / 2} w={1.2} h={1.5} texture={art("crown")} />
       <Frame position={[-15.8, 3.3, -28.0]} ry={Math.PI / 2} w={1.6} h={2.0} texture={art("seven")} />
       <Frame position={[15.8, 3.3, -28.0]} ry={-Math.PI / 2} w={1.6} h={2.0} texture={art("rocket")} />
       {/* velvet showcase cabinet lights along the back wall */}

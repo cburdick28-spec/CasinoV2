@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import PokerScene3D from "@/components/three/PokerScene3D";
+import { CardSlot3D, TableCard3D } from "@/components/three/Card3D";
 import type { Card } from "@/lib/types";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player edge of the oval table: your hole cards in front, the board in the middle, the dealer at the back. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.75, 1.6], target: [0, 0.5, 0.1] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.55, 1.3], target: [0, 0.8, 0.15] };
 
 type Stage = "preflop" | "flop" | "turn" | "river" | "result";
 
@@ -212,14 +212,35 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing Hold'em scene, shrunk onto the station's oval table (felt and chips come from the station model). */
+/** Top of the felt on the station's oval table, in station-local metres. */
+const FELT_Y = 0.877;
+const CARD_Y = FELT_Y + 0.002;
+const SLOT_Y = FELT_Y + 0.0012;
+/** Spacing of the five community slots, and the rows' depth (+z is towards the player; the pot chips sit around z -0.25). */
+const BOARD_STEP = 0.19;
+const BOARD_Z = 0.08;
+const DEALER_Z = -0.62;
+const PLAYER_Z = 0.5;
+
+/** Your hole cards in front, the board in five fixed slots across the middle, the dealer's at the back, all lying on the station's felt. */
 export function Stage() {
   const view = useGameView<View>();
   const st = view?.state;
   if (!st) return null;
   return (
-    <group position={[0, 0.885, 0.0]} scale={0.46}>
-      <PokerScene3D key={view.seq} flat compact felt={false} chips={false} playerCards={st.player} dealerCards={st.dealer} community={st.community} />
+    <group key={view.seq}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <CardSlot3D key={`s${i}`} x={(i - 2) * BOARD_STEP} y={SLOT_Y} z={BOARD_Z} />
+      ))}
+      {st.dealer.map((c, i) => (
+        <TableCard3D key={`d${i}`} card={c} x={(i - (st.dealer.length - 1) / 2) * 0.2} y={CARD_Y} z={DEALER_Z} yaw={(i - (st.dealer.length - 1) / 2) * -0.14} delay={0.24 + i * 0.12} />
+      ))}
+      {st.community.map((c, i) => (
+        <TableCard3D key={`c${i}`} card={c} x={(i - 2) * BOARD_STEP} y={CARD_Y} z={BOARD_Z} delay={i < 3 ? i * 0.12 : 0} />
+      ))}
+      {st.player.map((c, i) => (
+        <TableCard3D key={`p${i}`} card={c} x={(i - (st.player.length - 1) / 2) * 0.2} y={CARD_Y} z={PLAYER_Z} yaw={(i - (st.player.length - 1) / 2) * -0.14} delay={i * 0.12} />
+      ))}
     </group>
   );
 }

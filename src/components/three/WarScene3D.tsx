@@ -3,28 +3,35 @@
 import { Card3D, FeltTable3D } from "./Card3D";
 import type { Card } from "@/lib/types";
 
-function CrossedBatons({ y = 1.7 }: { y?: number }) {
+/**
+ * Two steel batons laid crosswise on the felt: the "war" marker. They rest on y = 0.
+ */
+function CrossedBatons({ length = 1.1, thickness = 0.07 }: { length?: number; thickness?: number }) {
   return (
-    <group position={[0, y, 0]}>
-      <mesh rotation={[0, 0, Math.PI / 4]} castShadow>
-        <boxGeometry args={[0.07, 1.1, 0.07]} />
-        <meshStandardMaterial color="#c9c9c9" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh rotation={[0, 0, -Math.PI / 4]} castShadow>
-        <boxGeometry args={[0.07, 1.1, 0.07]} />
-        <meshStandardMaterial color="#c9c9c9" metalness={0.8} roughness={0.2} />
-      </mesh>
+    <group>
+      {[Math.PI / 4, -Math.PI / 4].map((a, i) => (
+        <group key={i} rotation={[0, a, 0]} position={[0, thickness / 2 + i * thickness * 0.9, 0]}>
+          <mesh>
+            <boxGeometry args={[length, thickness, thickness]} />
+            <meshStandardMaterial color="#cfd3da" metalness={0.8} roughness={0.25} />
+          </mesh>
+          {[-1, 1].map((s) => (
+            <mesh key={s} position={[(s * (length - thickness * 1.4)) / 2, 0, 0]}>
+              <boxGeometry args={[thickness * 1.5, thickness * 1.25, thickness * 1.25]} />
+              <meshStandardMaterial color="#d9a521" metalness={0.7} roughness={0.3} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   );
 }
 
 /**
- * 3D Casino War table: player's card sits on the near (camera) side, the
- * dealer's card sits on the far side, facing off across the felt. While a
- * tie is pending or a war round is being fought, a pair of crossed batons
- * hovers above the table and the fresh war cards are dealt further forward
- * (closer to the camera / further back for the dealer) than the original
- * tied cards, which stay visible behind them.
+ * 3D Casino War table (the /games/war page): player's card stands on the near (camera) side, the dealer's card on the
+ * far side, facing off across the felt. While a tie is pending or a war round is being fought, a pair of crossed batons
+ * lies in the middle and the fresh war cards are dealt beside the tied ones, which stay visible.
+ * (The walkable casino deals its own flat cards in walk/games/war.tsx.)
  */
 export default function WarScene3D({
   playerCard,
@@ -32,43 +39,28 @@ export default function WarScene3D({
   warPlayerCard,
   warDealerCard,
   tied,
-  felt = true,
-  flat = false,
-  batonY = 1.7,
 }: {
   playerCard: Card | null;
   dealerCard: Card | null;
   warPlayerCard?: Card | null;
   warDealerCard?: Card | null;
   tied: boolean;
-  /** Draw the scene's own felt disc (off when a station table supplies the felt). */
-  felt?: boolean;
-  /** Lay the cards flat on the table (for a seated view) instead of standing upright. */
-  flat?: boolean;
-  /** Height of the crossed batons above the felt. */
-  batonY?: number;
 }) {
   const atWar = Boolean(warPlayerCard || warDealerCard);
 
   return (
     <>
-      {felt && <FeltTable3D color="#7a1020" radius={2.4} />}
+      <FeltTable3D color="#7a1020" radius={2.4} rail="#8a3a14" />
 
-      {(tied || atWar) && <CrossedBatons y={batonY} />}
+      {(tied || atWar) && <CrossedBatons />}
 
       {/* Original (possibly tied) cards */}
-      <Card3D card={playerCard} position={[-0.9, 0.02, 1.0]} rotationY={0} delay={0} flat={flat} />
-      <Card3D card={dealerCard} position={[0.9, 0.02, -1.0]} rotationY={Math.PI} delay={0.1} flat={flat} />
+      <Card3D card={playerCard} position={[-0.9, 0, 1.0]} delay={0} />
+      <Card3D card={dealerCard} position={[0.9, 0, -1.0]} delay={0.1} />
 
-      {/* War round cards, dealt further toward the camera (player) / further
-          toward the camera from the dealer's side, below/in front of the
-          original tied cards. */}
-      {warPlayerCard && (
-        <Card3D card={warPlayerCard} position={[-0.9, 0.03, 1.9]} rotationY={0} delay={0.2} flat={flat} />
-      )}
-      {warDealerCard && (
-        <Card3D card={warDealerCard} position={[0.9, 0.03, -0.2]} rotationY={Math.PI} delay={0.3} flat={flat} />
-      )}
+      {/* War round cards, dealt further out along the same diagonal so both pairs stay visible */}
+      {warPlayerCard && <Card3D card={warPlayerCard} position={[-0.9, 0, 1.9]} delay={0.2} />}
+      {warDealerCard && <Card3D card={warDealerCard} position={[0.9, 0, -0.1]} delay={0.3} />}
     </>
   );
 }

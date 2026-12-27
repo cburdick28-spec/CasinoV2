@@ -178,12 +178,12 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing coin scene, spinning above the station's plinth (the station's own coin is hidden while seated). */
+/** The coin scene, standing in its clips on the plinth's top (the station's own floating coin is hidden while seated). */
 export function Stage() {
   const v = useGameView<View>() ?? { rotation: 0, flipping: false };
   return (
-    <group position={[0, 1.4, 0]} scale={0.42}>
-      <CoinScene3D rotation={v.rotation} flipping={v.flipping} />
+    <group position={[0, 1.016, 0]} scale={0.42}>
+      <CoinScene3D rotation={v.rotation} flipping={v.flipping} groundY={0} scale={1} />
     </group>
   );
 }

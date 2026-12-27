@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import WarScene3D from "@/components/three/WarScene3D";
+import { CardSlot3D, TableCard3D } from "@/components/three/Card3D";
 import type { Card } from "@/lib/types";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player edge of the oval table: your card in front on the left, the dealer's across the felt. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.75, 1.6], target: [0, 0.5, 0.1] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.45, 1.15], target: [0, 0.8, 0.2] };
 
 interface View {
   playerCard: Card | null;
@@ -212,23 +212,40 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing Casino War scene, shrunk onto the station's oval table. Station-local coordinates. */
+/** Top of the felt on the station's oval table, in station-local metres. */
+const FELT_Y = 0.877;
+const CARD_Y = FELT_Y + 0.002;
+const SLOT_Y = FELT_Y + 0.0012;
+/** The gold war circle is painted at z 0.12; the two cards face off either side of it. */
+const RING_Z = 0.12;
+const DEALER_Z = -0.3;
+const PLAYER_Z = 0.52;
+/** War cards are laid beside the tied pair. */
+const WAR_X = 0.21;
+
+/** Your card in front, the dealer's across the war circle; a tie lights a ring round the circle and the war cards are laid beside the tied ones. */
 export function Stage() {
   const view = useGameView<View>();
-  if (!view || (!view.playerCard && !view.dealerCard)) return null;
+  const atWar = Boolean(view?.warPlayerCard || view?.warDealerCard);
   return (
-    <group position={[0, 0.885, -0.22]} scale={0.42}>
-      <WarScene3D
-        key={view.seq}
-        flat
-        felt={false}
-        batonY={0.5}
-        playerCard={view.playerCard}
-        dealerCard={view.dealerCard}
-        warPlayerCard={view.warPlayerCard}
-        warDealerCard={view.warDealerCard}
-        tied={view.tied}
-      />
+    <group>
+      <CardSlot3D x={0} y={SLOT_Y} z={DEALER_Z} />
+      <CardSlot3D x={0} y={SLOT_Y} z={PLAYER_Z} />
+      {view && (view.tied || atWar) && (
+        // a hot ring around the painted war circle while a tie is open
+        <mesh position={[0, FELT_Y + 0.003, RING_Z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.215, 0.006, 8, 64]} />
+          <meshBasicMaterial color="#ff7a3a" toneMapped={false} />
+        </mesh>
+      )}
+      {view && (
+        <group key={view.seq}>
+          {view.playerCard && <TableCard3D card={view.playerCard} x={0} y={CARD_Y} z={PLAYER_Z} delay={0} />}
+          {view.dealerCard && <TableCard3D card={view.dealerCard} x={0} y={CARD_Y} z={DEALER_Z} delay={0.12} />}
+          {view.warPlayerCard && <TableCard3D card={view.warPlayerCard} x={WAR_X} y={CARD_Y} z={PLAYER_Z} delay={0.2} />}
+          {view.warDealerCard && <TableCard3D card={view.warDealerCard} x={WAR_X} y={CARD_Y} z={DEALER_Z} delay={0.32} />}
+        </group>
+      )}
     </group>
   );
 }

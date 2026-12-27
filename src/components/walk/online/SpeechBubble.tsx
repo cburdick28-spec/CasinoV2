@@ -40,7 +40,7 @@ export default function SpeechBubble({ text, at, y }: { text: string; at: number
           <meshBasicMaterial color="#fffaf0" toneMapped={false} />
         </mesh>
         <Text
-          position={[0, 0, 0.008]}
+          position={[0, 0, 0.012]}
           font={FONT_URL}
           fontSize={0.1}
           maxWidth={1.7}

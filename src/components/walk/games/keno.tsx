@@ -127,28 +127,47 @@ export function Controller() {
   return null;
 }
 
-/** The existing cage + ejecting numbered balls, standing in for the cabinet's decorative cage. */
+// The stand (stations/slots.tsx): platform top y 0.815, radius 0.6; forks at x +-0.58 carry a cage centred at y 1.5.
+const TRAY_X = -0.1; // left of the station's own little ball tray and draw chute
+const TRAY_Z = 0.27;
+const TRAY_TOP = 0.935; // raised on a low riser so the drawn balls sit above the station's own little tray
+
+/** The gold cage on the stand's forks (axle and crank included) with the drawn balls rolling onto a tray on the platform. */
 export function Stage() {
   const view = useGameView<View>();
   const busy = useGameSession((s) => s.busy);
   if (!view) return null;
   return (
-    <group position={[0, 0.72, 0]} scale={0.6}>
-      <KenoScene3D
-        drawn={view.drawn}
-        picks={view.picks}
-        spinning={busy}
-        font={FONT_URL}
-        spacing={0.2}
-        trayZ={1.1}
-        trayY={0.68}
-        ballScale={0.52}
-        tray={false}
-      />
-      {/* little gold rail the drawn balls rest on */}
-      <mesh position={[0, 0.55, 1.1]}>
-        <boxGeometry args={[2.3, 0.05, 0.25]} />
+    <group>
+      <group position={[0, 0.2, 0]}>
+        <KenoScene3D
+          drawn={view.drawn}
+          picks={view.picks}
+          spinning={busy}
+          font={FONT_URL}
+          spacing={0.076}
+          trayX={TRAY_X}
+          trayZ={TRAY_Z}
+          trayY={TRAY_TOP + 0.0365 - 0.2}
+          ballScale={0.24}
+          tray={false}
+          cageRadius={0.5}
+          axle={0.7}
+          crank
+        />
+      </group>
+      {/* the tray the drawn balls rest in: a gold plate lying on the platform, with a low back lip */}
+      <mesh position={[TRAY_X, 0.86, TRAY_Z]}>
+        <boxGeometry args={[0.7, 0.09, 0.1]} />
+        <meshStandardMaterial color="#a67c1a" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[TRAY_X, TRAY_TOP - 0.015, TRAY_Z]}>
+        <boxGeometry args={[0.78, 0.03, 0.13]} />
         <meshStandardMaterial color="#c9a227" metalness={0.6} roughness={0.35} />
+      </mesh>
+      <mesh position={[TRAY_X, TRAY_TOP + 0.008, TRAY_Z - 0.055]}>
+        <boxGeometry args={[0.78, 0.03, 0.025]} />
+        <meshStandardMaterial color="#d99a2b" metalness={0.6} roughness={0.35} />
       </mesh>
     </group>
   );

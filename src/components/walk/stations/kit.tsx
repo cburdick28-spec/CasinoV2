@@ -170,9 +170,9 @@ export class Kit {
     return this.add(new ConeGeometry(r, h, o.seg ?? 16, 1), color, pos, o);
   }
 
-  /** Torus lying in the XY plane (rotate by [PI/2,0,0] to lay it flat). */
-  tor(R: number, r: number, color: ColorRepresentation, pos: Vec3, o: PartOpts & { arc?: number } = {}) {
-    return this.add(new TorusGeometry(R, r, 8, o.seg ?? 32, o.arc ?? Math.PI * 2), color, pos, o);
+  /** Torus lying in the XY plane (rotate by [PI/2,0,0] to lay it flat). `rseg` = segments around the tube (default 8). */
+  tor(R: number, r: number, color: ColorRepresentation, pos: Vec3, o: PartOpts & { arc?: number; rseg?: number } = {}) {
+    return this.add(new TorusGeometry(R, r, o.rseg ?? 8, o.seg ?? 32, o.arc ?? Math.PI * 2), color, pos, o);
   }
 
   build(): Built {
@@ -269,13 +269,21 @@ export function bigCard(k: Kit, w: number, h: number, suit: "h" | "s" | "d" | "c
   k.at([w * 0.32, -h * 0.36, 0.03], [0, 0, Math.PI], null, () => pip(k, suit, h * 0.1, red ? C.red : C.ink));
 }
 
+/** The patterned back of a standing card from `bigCard` (same size args), on the -z face, so the card is not a blank slab from behind. */
+export function bigCardBack(k: Kit, w: number, h: number, color: ColorRepresentation = C.crimson) {
+  k.box(w * 0.88, h * 0.9, 0.01, color, [0, 0, -0.02]);
+  k.box(w * 0.58, h * 0.6, 0.01, lighten(color, 0.3), [0, 0, -0.03], { rot: [0, 0, Math.PI / 4], scale: [0.7, 1, 1] });
+  k.sph(Math.min(w, h) * 0.12, C.gold, [0, 0, -0.04], { seg: 10, scale: [1, 1, 0.4] });
+}
+
 /** A stack of chips with a lighter top disc. Radius 0.05, 0.014 per chip. */
 export function chipStack(k: Kit, x: number, y: number, z: number, colors: ColorRepresentation[], r = 0.05) {
   colors.forEach((c, i) => {
     const yy = y + 0.007 + i * 0.0145;
     k.cyl(r, r, 0.0142, c, [x, yy, z], { seg: 10 });
     k.cyl(r * 1.015, r * 1.015, 0.004, C.paper, [x, yy, z], { seg: 10 });
-    k.cyl(r * 0.62, r * 0.62, 0.0148, lighten(c, 0.28), [x, yy, z], { seg: 8 });
+    // inlay sticks out 0.5 mm top and bottom (not 0.3) so it never z-fights the neighbouring chip faces at a distance
+    k.cyl(r * 0.62, r * 0.62, 0.0152, lighten(c, 0.28), [x, yy, z], { seg: 10 });
   });
 }
 
@@ -315,7 +323,8 @@ export function die(k: Kit, s: number, body: ColorRepresentation, pipColor: Colo
 
 /** Rounded padded rail around an elliptical table, as a flat torus. */
 export function railOval(k: Kit, rx: number, rz: number, y: number, tube: number, color: ColorRepresentation, arc = Math.PI * 2) {
-  k.tor(1, tube, color, [0, y, 0], { rot: [Math.PI / 2, 0, 0], scale: [rx, rz, 1], arc, seg: 40 });
+  // the rail is the most visible curve on a table: plenty of segments so neither the outline nor the tube looks faceted
+  k.tor(1, tube, color, [0, y, 0], { rot: [Math.PI / 2, 0, 0], scale: [rx, rz, 1], arc, seg: 72, rseg: tube > 0.02 ? 14 : 6 });
 }
 
 export function rand(seed: number) {

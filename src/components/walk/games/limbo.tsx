@@ -154,20 +154,38 @@ const TICKS = [1, 2, 5, 10, 25, 50, 100];
 export function Stage() {
   const v = useGameView<View>() ?? { display: 1, target: 2, result: null };
   const color = v.result ? (v.result.won ? "#7dffa6" : "#ff8f8f") : "#ffd54a";
+  const ty = heightFor(v.target);
+  const tag = `TARGET ${fmt(v.target)}x`;
   return (
     <group position={[0, 1.285, 0.12]} scale={0.75}>
-      <LimboScene3D display={v.display} target={v.target} result={v.result} trackColor="#b9bfe8" trackRadius={0.06} />
+      <LimboScene3D display={v.display} target={v.target} result={v.result} trackColor="#b9bfe8" trackRadius={0.06} baseY={-1.5} scale={1} />
       {/* readouts, in the scene's own units (its track base sits at y = -1.5) */}
       <Suspense fallback={null}>
         <group position={[0, -1.5, 0]}>
-          <Text font={FONT_URL} position={[-1.5, 2.5, 0.1]} fontSize={0.62} anchorX="right" anchorY="middle" color={color} outlineWidth={0.03} outlineColor="#0b0c1c" material-toneMapped={false}>
+          {/* live value, just outside the left pole */}
+          <Text font={FONT_URL} position={[-1.3, 2.05, 0.1]} fontSize={0.62} anchorX="right" anchorY="middle" color={color} outlineWidth={0.03} outlineColor="#0b0c1c" material-toneMapped={false}>
             {`${v.display.toFixed(2)}x`}
           </Text>
-          <Text font={FONT_URL} position={[0.62, heightFor(v.target), 0.05]} fontSize={0.2} anchorX="left" anchorY="middle" color="#ffd54a" outlineWidth={0.012} outlineColor="#0b0c1c" material-toneMapped={false}>
-            {`TARGET ${fmt(v.target)}x`}
-          </Text>
+          {/* target tag: hangs off the front of the ring on a short arm, in front of the right pole */}
+          <group position={[0, ty, 0]}>
+            <mesh position={[0.39, 0, 0.39]} rotation={[0, Math.PI / 4, 0]}>
+              <boxGeometry args={[0.03, 0.03, 0.31]} />
+              <meshBasicMaterial color="#ffd54a" toneMapped={false} />
+            </mesh>
+            <mesh position={[1.15, 0, 0.5]}>
+              <boxGeometry args={[1.34, 0.36, 0.03]} />
+              <meshBasicMaterial color="#ffd54a" toneMapped={false} />
+            </mesh>
+            <mesh position={[1.15, 0, 0.506]}>
+              <boxGeometry args={[1.26, 0.28, 0.03]} />
+              <meshBasicMaterial color="#1a1233" toneMapped={false} />
+            </mesh>
+            <Text font={FONT_URL} position={[1.15, 0, 0.53]} fontSize={Math.min(0.17, 1.2 / (tag.length * 0.62))} anchorX="center" anchorY="middle" color="#ffd54a" material-toneMapped={false}>
+              {tag}
+            </Text>
+          </group>
           {TICKS.map((t) => (
-            <Text key={t} font={FONT_URL} position={[-0.3, heightFor(t), 0.05]} fontSize={0.14} anchorX="right" anchorY="middle" color="#9aa0c4" material-toneMapped={false}>
+            <Text key={t} font={FONT_URL} position={[-0.58, Math.max(heightFor(t), 0.12), 0.05]} fontSize={0.19} anchorX="right" anchorY="middle" color="#e4e7ff" outlineWidth={0.012} outlineColor="#0b0c1c" material-toneMapped={false}>
               {`${t}x`}
             </Text>
           ))}

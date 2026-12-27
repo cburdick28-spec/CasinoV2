@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import BaccaratScene3D from "@/components/three/BaccaratScene3D";
+import { CardSlot3D, TableCard3D } from "@/components/three/Card3D";
 import type { Card } from "@/lib/types";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player edge of the oval table: the Player hand on the left, the Banker hand on the right. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.75, 1.6], target: [0, 0.5, 0.2] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.45, 1.15], target: [0, 0.8, 0.2] };
 
 type Side = "player" | "banker" | "tie";
 
@@ -122,14 +122,42 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing Punto Banco scene, shrunk onto the station's oval table (felt and chips come from the station model). */
+/** Top of the felt on the station's oval table, in station-local metres. */
+const FELT_Y = 0.877;
+const CARD_Y = FELT_Y + 0.002;
+const SLOT_Y = FELT_Y + 0.0012;
+/** The hands sit just in front of the shoe, on the dealer's side of the bet boxes painted at z 0.17 and nearer. */
+const HAND_Z = 0.0;
+const HAND_X = 0.36;
+const STEP = 0.19;
+
+/** One side's hand: two cards side by side and, as at a real Punto Banco table, a third card turned sideways on the outer edge. */
+function Hand({ cards, side, delay }: { cards: Card[]; side: -1 | 1; delay: number }) {
+  const cx = side * HAND_X;
+  return (
+    <>
+      <CardSlot3D x={cx - STEP / 2} y={SLOT_Y} z={HAND_Z} />
+      <CardSlot3D x={cx + STEP / 2} y={SLOT_Y} z={HAND_Z} />
+      {cards.map((c, i) =>
+        i < 2 ? (
+          <TableCard3D key={i} card={c} x={cx + (i - 0.5) * STEP} y={CARD_Y} z={HAND_Z} delay={delay + i * 0.24} />
+        ) : (
+          <TableCard3D key={i} card={c} x={cx + side * (STEP / 2 + 0.0865 + 0.121 + 0.012)} y={CARD_Y} z={HAND_Z} yaw={Math.PI / 2} delay={delay + i * 0.24} />
+        ),
+      )}
+    </>
+  );
+}
+
+/** Player on the left, Banker on the right, lying on the station's felt between the shoe and the bet boxes. */
 export function Stage() {
   const view = useGameView<View>();
   const round = view?.round;
   if (!round) return null;
   return (
-    <group position={[0, 0.885, 0.1]} scale={0.42}>
-      <BaccaratScene3D key={view.seq} flat compact felt={false} chips={false} playerCards={round.player} bankerCards={round.banker} />
+    <group key={view.seq}>
+      <Hand cards={round.player} side={-1} delay={0} />
+      <Hand cards={round.banker} side={1} delay={0.12} />
     </group>
   );
 }

@@ -1,54 +1,22 @@
 "use client";
 
-import { CardHand3D, FeltTable3D } from "./Card3D";
+import { CardHand3D, ChipStack3D, FeltTable3D } from "./Card3D";
 import type { Card } from "@/lib/types";
 
-function ChipStack({ position, color }: { position: [number, number, number]; color: string }) {
-  return (
-    <group position={position}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} position={[0, 0.02 + i * 0.045, 0]} castShadow>
-          <cylinderGeometry args={[0.18, 0.18, 0.045, 24]} />
-          <meshStandardMaterial color={color} roughness={0.4} metalness={0.1} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
 /**
- * 3D Punto Banco table: Player hand on one side, Banker hand on the other,
- * split left/right across the felt rather than near/far, matching how the
- * two hands are shown side by side on the real page.
+ * 3D Punto Banco table (the /games/baccarat page): Player hand on one side, Banker hand on the other, side by side
+ * across the felt. (The walkable casino deals its own flat cards in walk/games/baccarat.tsx.)
  */
-export default function BaccaratScene3D({
-  playerCards,
-  bankerCards,
-  felt = true,
-  flat = false,
-  compact = false,
-  chips = true,
-}: {
-  playerCards: Card[];
-  bankerCards: Card[];
-  /** Draw the scene's own felt disc (off when a station table supplies the felt). */
-  felt?: boolean;
-  /** Lay the cards flat on the table (for a seated view) instead of standing upright. */
-  flat?: boolean;
-  /** Hands side by side at the same depth, with spaced cards that do not overlap (for a smaller table). */
-  compact?: boolean;
-  /** Draw the decorative chip stacks. */
-  chips?: boolean;
-}) {
+export default function BaccaratScene3D({ playerCards, bankerCards }: { playerCards: Card[]; bankerCards: Card[] }) {
   return (
     <>
-      {felt && <FeltTable3D color="#5c1b3a" radius={2.6} />}
+      <FeltTable3D color="#5c1b3a" radius={2.6} rail="#6b4a12" />
 
-      <CardHand3D cards={playerCards} center={[compact ? -1.4 : -1.3, 0.02, compact ? 0.2 : 0.6]} spacing={compact ? 0.7 : 0.46} flat={flat} />
-      <CardHand3D cards={bankerCards} center={[compact ? 1.4 : 1.3, 0.02, compact ? 0.2 : -0.6]} spacing={compact ? 0.7 : 0.46} flat={flat} />
+      <CardHand3D cards={playerCards} center={[-1.4, 0, 0.2]} spacing={0.7} />
+      <CardHand3D cards={bankerCards} center={[1.4, 0, 0.2]} spacing={0.7} />
 
-      {chips && <ChipStack position={[-1.3, 0, 1.9]} color="#1d4ed8" />}
-      {chips && <ChipStack position={[1.3, 0, -1.9]} color="#b91c1c" />}
+      <ChipStack3D position={[-1.2, 0, 1.7]} color="#1d4ed8" count={5} />
+      <ChipStack3D position={[1.2, 0, 1.7]} color="#b91c1c" count={5} />
     </>
   );
 }

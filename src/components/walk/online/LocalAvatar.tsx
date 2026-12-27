@@ -6,7 +6,8 @@ import * as THREE from "three";
 import { getWalkState } from "../state";
 import { getFocus } from "../inworld";
 import Chair from "./Chair";
-import Avatar3D from "./Avatar3D";
+import Avatar3D, { avatarHeadTop } from "./Avatar3D";
+import { backClearance } from "./AvatarParts";
 import SpeechBubble from "./SpeechBubble";
 import { useMyBubble } from "./chat";
 import { useMyAvatar } from "./myAvatar";
@@ -45,8 +46,8 @@ export default function LocalAvatar() {
   return (
     <group ref={g} visible={false}>
       <Avatar3D config={config} walk={seated ? 0 : walk} seated={seated} />
-      {seated && <Chair />}
-      {bubble && <SpeechBubble key={bubble.at} text={bubble.text} at={bubble.at} y={2.05} />}
+      {seated && <Chair clearance={backClearance(config.back)} />}
+      {bubble && <SpeechBubble key={bubble.at} text={bubble.text} at={bubble.at} y={Math.max(seated ? 1.5 : 1.9, avatarHeadTop(config, seated) + 0.06)} />}
     </group>
   );
 }

@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Text } from "@react-three/drei";
-import PlinkoScene3D from "@/components/three/PlinkoScene3D";
+import PlinkoScene3D, { plinkoLayout } from "@/components/three/PlinkoScene3D";
 import { FONT_URL } from "../stations/common";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameSession, useGameView, type GameBar, type Vec3 } from "./bridge";
@@ -185,46 +185,73 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-const HALF_W = 2.6;
-const SPACING = 0.32;
+// The machine's own panel (see stations/arcade.tsx): inner opening 1.78 x 2.3 m, centred at y 1.4.
+// The Stage covers its decorative pegs with a flush dark panel and builds the live board on that.
+const BOARD_SCALE = 0.34;
+const BOARD_Y = 1.653; // world y of the scene's y = 0.9 (row 0 of pegs lands at y = 2.0)
+const BOARD_Z = 0.18; // front face of the cover panel
 
-/** The existing peg board standing in front of the station's panel, with the bucket multipliers painted in. */
+/** The live peg board flush on the machine's panel, with the bucket multipliers lettered under the buckets. */
 export function Stage() {
   const v = useGameView<View>();
   const risk = v?.risk ?? "medium";
   const table = MULTIPLIERS[risk];
   const landed = v?.landed ?? [];
   const counts = table.map((_, i) => landed.filter((b) => b === i).length);
-  const bottomY = (ROWS / 2) * SPACING + 0.4 - 0.4 - (ROWS - 1) * SPACING;
+  const L = plinkoLayout(ROWS);
+  const labelY = L.floorY - 0.26;
+  // a fresh ball appears just under the hopper (world y 2.5)
+  const spawnAbove = 0.9 + (2.5 - BOARD_Y) / BOARD_SCALE - L.rowY(0);
   return (
-    <group position={[0, 1.41, 0.3]} scale={0.3}>
-      <PlinkoScene3D key={v?.seq ?? 0} rows={ROWS} liveBalls={v?.liveBalls ?? []} bucketCount={table.length} bucketColors={table.map(multColor)} />
-      <Suspense fallback={null}>
-        <group position={[0, -0.9, 0]}>
-          {table.map((m, i) => {
-            const x = ((i + 0.5 - table.length / 2) / ((ROWS + 2) / 2)) * HALF_W;
-            const hit = counts[i] > 0;
-            return (
-              <group key={i} position={[x, bottomY - 0.5, 0.16]}>
-                {hit && (
-                  <mesh position={[0, 0, -0.01]}>
-                    <planeGeometry args={[0.36, 0.22]} />
-                    <meshBasicMaterial color="#ffd54a" toneMapped={false} />
-                  </mesh>
-                )}
-                <Text font={FONT_URL} fontSize={0.16} anchorX="center" anchorY="middle" color={hit ? "#1a1230" : "#fbefd5"} material-toneMapped={false}>
-                  {`${m}x`}
-                </Text>
-                {counts[i] > 1 && (
-                  <Text font={FONT_URL} position={[0.15, 0.12, 0.02]} fontSize={0.1} anchorX="center" anchorY="middle" color="#ff5470" outlineWidth={0.012} outlineColor="#ffffff" material-toneMapped={false}>
-                    {`x${counts[i]}`}
+    <group>
+      <mesh position={[0, 1.4, BOARD_Z - 0.015]}>
+        <boxGeometry args={[1.78, 2.3, 0.03]} />
+        <meshStandardMaterial color="#171040" roughness={0.85} />
+      </mesh>
+      {[-1, 1].map((sd) => (
+        <mesh key={sd} position={[sd * 0.865, 1.4, BOARD_Z + 0.03]}>
+          <boxGeometry args={[0.03, 2.3, 0.07]} />
+          <meshStandardMaterial color="#c9ced8" metalness={0.6} roughness={0.3} />
+        </mesh>
+      ))}
+      <group position={[0, BOARD_Y, BOARD_Z]} scale={BOARD_SCALE}>
+        <PlinkoScene3D
+          key={v?.seq ?? 0}
+          rows={ROWS}
+          liveBalls={v?.liveBalls ?? []}
+          bucketCount={table.length}
+          bucketColors={table.map(multColor)}
+          frame={false}
+          spawnAbove={spawnAbove}
+        />
+        <Suspense fallback={null}>
+          <group position={[0, -0.9, 0.02]}>
+            {table.map((m, i) => {
+              const x = (i + 0.5 - table.length / 2) * 2 * L.h;
+              const hit = counts[i] > 0;
+              const label = `${m}x`;
+              return (
+                <group key={i} position={[x, labelY, 0]}>
+                  {hit && (
+                    <mesh position={[0, 0, -0.005]}>
+                      <planeGeometry args={[2 * L.h - 0.05, 0.26]} />
+                      <meshBasicMaterial color="#ffd54a" toneMapped={false} />
+                    </mesh>
+                  )}
+                  <Text font={FONT_URL} fontSize={label.length > 3 ? 0.15 : 0.19} anchorX="center" anchorY="middle" color={hit ? "#1a1230" : "#fbefd5"} material-toneMapped={false}>
+                    {label}
                   </Text>
-                )}
-              </group>
-            );
-          })}
-        </group>
-      </Suspense>
+                  {counts[i] > 1 && (
+                    <Text font={FONT_URL} position={[0.13, 0.14, 0.02]} fontSize={0.11} anchorX="center" anchorY="middle" color="#ff5470" outlineWidth={0.014} outlineColor="#ffffff" material-toneMapped={false}>
+                      {`x${counts[i]}`}
+                    </Text>
+                  )}
+                </group>
+              );
+            })}
+          </group>
+        </Suspense>
+      </group>
     </group>
   );
 }

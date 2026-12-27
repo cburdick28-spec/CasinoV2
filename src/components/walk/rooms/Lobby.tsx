@@ -10,7 +10,8 @@ import { art, label } from "./textures";
 import LeaderboardWall from "./LeaderboardWall";
 
 const T = ROOMS.lobby.theme;
-const GOLD = { color: "#f0c15a", roughness: 0.35, metalness: 0.3, emissive: "#5a3a00", emissiveIntensity: 0.6 } as const;
+// There is no environment map, so keep the metalness low or brass goes brown in shadow; the emissive keeps it gold from every side.
+const GOLD = { color: "#f0c15a", roughness: 0.4, metalness: 0.12, emissive: "#8a5a0c", emissiveIntensity: 0.75 } as const;
 
 const _o = new THREE.Object3D();
 const FLOOR_L = floorLanterns(FLOOR_LANTERNS.lobby);
@@ -95,7 +96,7 @@ function Centrepiece() {
     () =>
       Array.from({ length: 16 }, (_, i) => {
         const a = (i / 16) * Math.PI * 2;
-        return { p: [Math.cos(a) * 2.0, 0.78, Math.sin(a) * 2.0] as [number, number, number], s: 1, c: "#ffd9a0" };
+        return { p: [Math.cos(a) * 1.93, 0.93, Math.sin(a) * 1.93] as [number, number, number], s: 1, c: "#ffd9a0" };
       }),
     []
   );
@@ -106,19 +107,19 @@ function Centrepiece() {
       <group position={[cx, 0, cz]}>
         {/* stepped marble plinth */}
         <mesh position={[0, 0.15, 0]}>
-          <cylinderGeometry args={[2.75, 2.8, 0.3, 28]} />
+          <cylinderGeometry args={[2.75, 2.8, 0.3, 48]} />
           <meshStandardMaterial color="#efe0c0" roughness={0.5} />
         </mesh>
         <mesh position={[0, 0.34, 0]} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[2.62, 0.05, 6, 40]} />
+          <torusGeometry args={[2.62, 0.05, 6, 64]} />
           <meshStandardMaterial {...GOLD} />
         </mesh>
         <mesh position={[0, 0.5, 0]}>
-          <cylinderGeometry args={[2.3, 2.45, 0.36, 28]} />
+          <cylinderGeometry args={[2.3, 2.45, 0.36, 48]} />
           <meshStandardMaterial color="#e6d2aa" roughness={0.5} />
         </mesh>
         <mesh position={[0, 0.78, 0]}>
-          <cylinderGeometry args={[2.1, 2.25, 0.22, 28]} />
+          <cylinderGeometry args={[2.1, 2.25, 0.22, 48]} />
           <meshStandardMaterial {...GOLD} />
         </mesh>
         <Inst items={rimLamps}>
@@ -127,28 +128,28 @@ function Centrepiece() {
         </Inst>
         {/* basin with glowing liquid gold */}
         <mesh position={[0, 1.0, 0]}>
-          <cylinderGeometry args={[1.95, 1.7, 0.3, 28, 1, true]} />
+          <cylinderGeometry args={[1.95, 1.7, 0.3, 48, 1, true]} />
           <meshStandardMaterial {...GOLD} side={THREE.DoubleSide} />
         </mesh>
         <mesh position={[0, 1.12, 0]} rotation-x={-Math.PI / 2}>
-          <circleGeometry args={[1.85, 28]} />
+          <circleGeometry args={[1.85, 48]} />
           <meshStandardMaterial ref={water} color="#ffb347" emissive="#ff9a2a" emissiveIntensity={0.8} roughness={0.15} />
         </mesh>
         {/* column and upper bowl */}
         <mesh position={[0, 1.9, 0]}>
-          <cylinderGeometry args={[0.2, 0.36, 1.7, 10]} />
+          <cylinderGeometry args={[0.2, 0.36, 1.7, 16]} />
           <meshStandardMaterial {...GOLD} />
         </mesh>
         <mesh position={[0, 1.65, 0]}>
-          <cylinderGeometry args={[0.95, 0.35, 0.34, 18, 1, true]} />
+          <cylinderGeometry args={[0.95, 0.35, 0.34, 28, 1, true]} />
           <meshStandardMaterial {...GOLD} side={THREE.DoubleSide} />
         </mesh>
         <mesh position={[0, 1.77, 0]} rotation-x={-Math.PI / 2}>
-          <circleGeometry args={[0.88, 18]} />
+          <circleGeometry args={[0.84, 24]} />
           <meshStandardMaterial color="#ffb347" emissive="#ff9a2a" emissiveIntensity={0.9} />
         </mesh>
         <mesh position={[0, 2.85, 0]}>
-          <cylinderGeometry args={[0.1, 0.2, 0.9, 8]} />
+          <cylinderGeometry args={[0.1, 0.2, 0.9, 12]} />
           <meshStandardMaterial {...GOLD} />
         </mesh>
         {/* jackpot orb with two animated halo rings */}
@@ -222,27 +223,27 @@ function Pillars() {
         <meshStandardMaterial color="#d8c39c" roughness={0.6} />
       </Inst>
       <Inst items={part(0.55)}>
-        <cylinderGeometry args={[0.8, 0.86, 0.3, 14]} />
+        <cylinderGeometry args={[0.8, 0.86, 0.3, 20]} />
         <meshStandardMaterial {...GOLD} />
       </Inst>
       <Inst items={part(3.45)}>
-        <cylinderGeometry args={[0.5, 0.56, 5.5, 12]} />
+        <cylinderGeometry args={[0.5, 0.56, 5.5, 20]} />
         <meshStandardMaterial color="#f3e6c9" roughness={0.5} flatShading />
       </Inst>
       <Inst items={spots.map(([x, z]) => ({ p: [x, 1.3, z] as [number, number, number], rx: Math.PI / 2 }))}>
-        <torusGeometry args={[0.6, 0.07, 6, 18]} />
+        <torusGeometry args={[0.6, 0.07, 6, 24]} />
         <meshStandardMaterial {...GOLD} />
       </Inst>
       <Inst items={spots.map(([x, z]) => ({ p: [x, 5.3, z] as [number, number, number], rx: Math.PI / 2 }))}>
-        <torusGeometry args={[0.58, 0.07, 6, 18]} />
+        <torusGeometry args={[0.58, 0.07, 6, 24]} />
         <meshStandardMaterial {...GOLD} />
       </Inst>
       <Inst items={spots.map(([x, z]) => ({ p: [x, 0.76, z] as [number, number, number], rx: Math.PI / 2 }))}>
-        <torusGeometry args={[0.84, 0.045, 6, 22]} />
+        <torusGeometry args={[0.84, 0.045, 6, 28]} />
         <meshBasicMaterial color={hdr("#ffb347", 2.2)} toneMapped={false} />
       </Inst>
       <Inst items={part(6.3)}>
-        <cylinderGeometry args={[0.9, 0.52, 0.5, 14]} />
+        <cylinderGeometry args={[0.9, 0.52, 0.5, 20]} />
         <meshStandardMaterial color="#e8d4a8" roughness={0.55} />
       </Inst>
       <Inst items={part(6.75)}>
@@ -306,9 +307,10 @@ const inLobby = (x: number, z: number) => roomAt(x, z) === "lobby";
 
 const WALL_LANTERNS = [
   ...[-9, 9].map((x) => ({ x, y: 3.3, z: 9.8, ry: Math.PI })),
-  ...[-6.5, 6.5, -9, 9].map((z) => ({ x: -11.8, y: 3.4, z, ry: Math.PI / 2 })),
-  ...[-6.5, 6.5, -9, 9].map((z) => ({ x: 11.8, y: 3.4, z, ry: -Math.PI / 2 })),
-  ...[-11, -4.2, 4.2, 11].map((x) => ({ x, y: 3.5, z: -9.8, ry: 0 })),
+  // side walls: lanterns sit between the paintings (which hang at z = +-6.4), never in front of them
+  ...[-8.4, -4.3, 4.3, 8.4].map((z) => ({ x: -11.8, y: 3.4, z, ry: Math.PI / 2 })),
+  ...[-8.4, -4.3, 4.3, 8.4].map((z) => ({ x: 11.8, y: 3.4, z, ry: -Math.PI / 2 })),
+  ...[-10.4, -4.2, 4.2, 10.4].map((x) => ({ x, y: 3.5, z: -9.8, ry: 0 })),
 ];
 
 const WL = wallLanternItems(WALL_LANTERNS);

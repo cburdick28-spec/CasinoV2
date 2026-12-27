@@ -82,12 +82,12 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing prize wheel, standing in the station's frame where the decorative wheel face normally turns. */
+/** The prize wheel, standing in the stand's frame where the decorative wheel face normally turns (the stand supplies the rim, bulbs and pointer). */
 export function Stage() {
   const view = useGameView<View>();
   return (
-    <group position={[0, 1.38, 0.12]} scale={0.7}>
-      <WheelScene3D segments={WHEEL_ORDER} winningIndex={view?.index ?? null} spinning={view?.spinning ?? false} />
+    <group position={[0, 1.38, 0.05]} scale={0.7}>
+      <WheelScene3D segments={WHEEL_ORDER} winningIndex={view?.index ?? null} spinning={view?.spinning ?? false} pointer={false} rim={false} />
     </group>
   );
 }

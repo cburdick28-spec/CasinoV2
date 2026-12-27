@@ -36,7 +36,7 @@ const money = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ?
 /** Turntable preview: drag to spin, it eases toward the head when you browse head items. */
 function Preview3D({ config, closeUp }: { config: AvatarConfig; closeUp: boolean }) {
   return (
-    <Canvas camera={{ fov: 32, position: [0, 1.0, 4.1] }} dpr={[1, 1.75]} gl={{ antialias: true }} style={{ touchAction: "none" }}>
+    <Canvas camera={{ fov: 32, position: [0, 1.05, 4.5] }} dpr={[1, 1.75]} gl={{ antialias: true }} style={{ touchAction: "none" }}>
       <color attach="background" args={["#1b1226"]} />
       <hemisphereLight args={["#ffe9c9", "#2a1a3a", 1.1]} />
       <directionalLight position={[2.5, 4, 3]} intensity={2.2} />
@@ -59,14 +59,14 @@ function Preview3D({ config, closeUp }: { config: AvatarConfig; closeUp: boolean
 
 function Rig({ closeUp, children }: { closeUp: boolean; children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null);
-  const look = useRef(new THREE.Vector3(0, 0.92, 0));
+  const look = useRef(new THREE.Vector3(0, 0.98, 0));
   useFrame(({ camera }, dt) => {
     if (!spin.dragging) spin.yaw += dt * 0.5;
     if (g.current) g.current.rotation.y = spin.yaw;
     const k = 1 - Math.exp(-dt * 5);
-    const tx = closeUp ? 1.55 : 0.92;
-    const tz = closeUp ? 2.1 : 4.1;
-    const ty = closeUp ? 1.62 : 1.0;
+    const tx = closeUp ? 1.62 : 0.98;
+    const tz = closeUp ? 2.3 : 4.5;
+    const ty = closeUp ? 1.68 : 1.05;
     camera.position.y += (ty - camera.position.y) * k;
     camera.position.z += (tz - camera.position.z) * k;
     look.current.y += (tx - look.current.y) * k;

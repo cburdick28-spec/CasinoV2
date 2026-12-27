@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { DiceTray3D } from "@/components/three/Dice3D";
+import { Die3D } from "@/components/three/Dice3D";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameSession, useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player rail of the craps table, looking down the layout where the dice land. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.95, 1.2], target: [0, 0.25, -0.15] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.55, 1.0], target: [0, 0.8, -0.05] };
 
 interface CrapsState {
   phase: "come_out" | "point";
@@ -157,12 +157,20 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing tumbling-dice tray without its felt disc, shrunk so the dice are table-sized, on the layout in front of the stickman. */
+/** Top of the felt inside the padded rails, in station-local metres. */
+const FELT_Y = 0.877;
+/** Dice edge in metres (the resting dice on the table model are 0.07 m; these are a touch bigger so the pips read from the rail). */
+const DIE = 0.1;
+
+/** The two dice tumbling and settling flat on the layout, in the open felt between the come box and the number boxes. */
 export function Stage() {
   const view = useGameView<View>();
+  const dice = view?.dice ?? [3, 4];
+  const rolling = view?.rolling ?? false;
   return (
-    <group position={[0, 0.875, 0.05]} scale={0.24}>
-      <DiceTray3D tray={false} values={view?.dice ?? [3, 4]} rolling={view?.rolling ?? false} />
+    <group position={[0, FELT_Y, 0.02]}>
+      <Die3D value={dice[0]} rolling={rolling} seed={0.4} size={DIE} position={[-0.09, DIE / 2, 0.01]} body="#f4f0e4" pip="#1b1b22" hop={0.9} />
+      <Die3D value={dice[1]} rolling={rolling} seed={2.1} size={DIE} position={[0.09, DIE / 2, -0.015]} body="#d02a3a" pip="#f4f0e4" onePip="#f4f0e4" hop={0.9} />
     </group>
   );
 }

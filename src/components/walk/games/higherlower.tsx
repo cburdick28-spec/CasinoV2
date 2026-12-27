@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import HigherLowerScene3D from "@/components/three/HigherLowerScene3D";
+import { CardSlot3D, TableCard3D } from "@/components/three/Card3D";
 import type { Card, Suit } from "@/lib/types";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 
 /** Seated at the player edge of the oval table: the card in play on the left, the freshly revealed card dealt in beside it. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.7, 1.4], target: [0, 0.8, 0.4] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.45, 1.15], target: [0, 0.8, 0.2] };
 
 interface HLState {
   bet: number;
@@ -196,12 +196,27 @@ export function Controller() {
 
 /* ------------------------------ Canvas side: 3D ------------------------------ */
 
-/** The existing Higher/Lower scene, shrunk onto the station's oval table. Station-local coordinates. */
+/** Top of the felt on the station's oval table, in station-local metres. */
+const FELT_Y = 0.877;
+const CARD_Y = FELT_Y + 0.002;
+const SLOT_Y = FELT_Y + 0.0012;
+/** The current card on the left, the next one to its right, between the red and green bet strips (those start at x 0.37). */
+const CARD_X = 0.16;
+const CARD_Z = 0.02;
+/** Only two cards share this table, so they are laid out a little larger than the usual table card. */
+const SCALE = 0.38;
+
+/** Two cards lying on the station's felt: the one in play and the one just turned over. */
 export function Stage() {
   const view = useGameView<View>() ?? { left: null, right: null, seq: 0 };
   return (
-    <group position={[0, 0.885, -0.12]} scale={0.75}>
-      <HigherLowerScene3D key={view.seq} flat felt={false} currentCard={toCard(view.left)} nextCard={toCard(view.right)} />
+    <group>
+      <CardSlot3D x={-CARD_X} y={SLOT_Y} z={CARD_Z} scale={SCALE} />
+      <CardSlot3D x={CARD_X} y={SLOT_Y} z={CARD_Z} scale={SCALE} />
+      <group key={view.seq}>
+        <TableCard3D card={toCard(view.left)} x={-CARD_X} y={CARD_Y} z={CARD_Z} delay={0} scale={SCALE} />
+        <TableCard3D card={toCard(view.right)} x={CARD_X} y={CARD_Y} z={CARD_Z} delay={0.15} scale={SCALE} />
+      </group>
     </group>
   );
 }

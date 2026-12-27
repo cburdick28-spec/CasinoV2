@@ -56,11 +56,42 @@ function NeonCeiling() {
   const inner = useMemo<Item[]>(() => RINGS.map((r) => ({ p: [r.x, H - 0.2, r.z], s: r.r * 0.55, rx: Math.PI / 2 })), []);
   const ringHalos = useMemo<Item[]>(() => RINGS.map((r) => ({ p: [r.x, H - 0.6, r.z], s: r.r * 2.0, c: r.c })), []);
   const beams = useMemo<Item[]>(() => [-9, -3, 3, 9].map((z) => ({ p: [-24, H - 0.15, z], s: [24, 0.3, 0.4] })), []);
+  // every neon rosette hangs from the ceiling on three thin cords, and its inner ring is tied to the outer one by three spokes
+  const hangers = useMemo<Item[]>(() => {
+    const out: Item[] = [];
+    for (const r of RINGS) {
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2; // 0, 120, 240 deg: keeps every cord clear of the guide strips at z = +-2.2
+        out.push({ p: [r.x + Math.cos(a) * r.r, H - 0.125, r.z + Math.sin(a) * r.r], s: [1, 0.25, 1] });
+      }
+    }
+    return out;
+  }, []);
+  const spokes = useMemo<Item[]>(() => {
+    const out: Item[] = [];
+    for (const r of RINGS) {
+      const r0 = r.r * 0.55;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + Math.PI / 3;
+        const m = (r0 + r.r) / 2;
+        out.push({ p: [r.x + Math.cos(a) * m, H - 0.225, r.z + Math.sin(a) * m], s: [r.r - r0, 0.035, 0.035], ry: -a });
+      }
+    }
+    return out;
+  }, []);
   return (
     <>
       <Inst items={beams}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#3a2470" roughness={0.7} />
+      </Inst>
+      <Inst items={hangers}>
+        <cylinderGeometry args={[0.014, 0.014, 1, 4]} />
+        <meshStandardMaterial color="#2a1a40" />
+      </Inst>
+      <Inst items={spokes}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#2a1a40" />
       </Inst>
       <Inst items={ringsPink}>
         <torusGeometry args={[1, 0.045, 6, 40]} />
@@ -85,8 +116,8 @@ function NeonCeiling() {
       <Halos items={starHalos} k={0.5} />
       <Halos items={ringHalos} k={0.38} />
       {/* ceiling guide strips along the clear centre aisle */}
-      <Glow position={[-24.3, H - 0.1, -2.2]} size={[23.4, 0.05, 0.08]} color={PINK} k={2} />
-      <Glow position={[-24.3, H - 0.1, 2.2]} size={[23.4, 0.05, 0.08]} color={CYAN} k={2} />
+      <Glow position={[-24.3, H - 0.03, -2.2]} size={[23.4, 0.05, 0.08]} color={PINK} k={2} />
+      <Glow position={[-24.3, H - 0.03, 2.2]} size={[23.4, 0.05, 0.08]} color={CYAN} k={2} />
       {/* floor guide lines, same colours */}
       <Glow position={[-24.3, 0.02, -2.3]} size={[23.4, 0.02, 0.07]} color={CYAN} k={1.8} />
       <Glow position={[-24.3, 0.02, 2.3]} size={[23.4, 0.02, 0.07]} color={PINK} k={1.8} />
@@ -104,15 +135,16 @@ function Pods() {
     const halos: Item[] = [];
     for (const p of pods) {
       const open = p.z < 0 ? Math.PI / 2 : -Math.PI / 2; // angle (in xz) that points toward the centre aisle
-      const n = 12;
+      const n = 20; // 20 segments (it was 12): the ring now reads as a curve instead of a polygon
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
         const d = Math.abs(Math.atan2(Math.sin(a - open), Math.cos(a - open)));
         if (d < 0.9) continue;
         const sx = Math.cos(a);
         const sz = Math.sin(a);
-        seats.push({ p: [p.x + sx * 1.35, 0.25, p.z + sz * 1.35], s: [0.86, 1, 0.55], ry: -a + Math.PI / 2, c: i % 2 ? "#c24aa0" : "#a2388a" });
-        backs.push({ p: [p.x + sx * 1.65, 0.55, p.z + sz * 1.65], s: [0.88, 0.75, 0.14], ry: -a + Math.PI / 2, c: "#c14aa8" });
+        // chord widths: a hair wider than the spacing (2 pi r / n) so neighbours overlap instead of leaving slits
+        seats.push({ p: [p.x + sx * 1.35, 0.25, p.z + sz * 1.35], s: [0.47, 1, 0.55], ry: -a + Math.PI / 2, c: i % 2 ? "#c24aa0" : "#b8429a" });
+        backs.push({ p: [p.x + sx * 1.65, 0.55, p.z + sz * 1.65], s: [0.56, 0.75, 0.14], ry: -a + Math.PI / 2, c: "#c14aa8" });
       }
       lampRings.push({ p: [p.x, 3.3, p.z], rx: Math.PI / 2 });
       for (let k = 0; k < 3; k++) {
@@ -158,16 +190,29 @@ function MirrorBall() {
     if (g.current) g.current.rotation.y = clock.elapsedTime * 0.5;
   });
   const halos = useMemo<Item[]>(() => [{ p: [-24, 3.9, 0], s: 3.6, c: "#ffd1f2" }], []);
+  const BALL_Y = 3.9;
+  const BALL_R = 0.7;
+  const top = BALL_Y + BALL_R;
   return (
     <>
-      <mesh position={[-24, 4.9, 0]}>
-        <cylinderGeometry args={[0.012, 0.012, H - 4.9, 4]} />
+      {/* cord from the top of the ball up to a small ceiling rose (it used to stop 0.3 m short of the ceiling) */}
+      <mesh position={[-24, (top + H) / 2, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, H - top, 6]} />
         <meshStandardMaterial color="#2a1a40" />
       </mesh>
-      <group ref={g} position={[-24, 3.9, 0]}>
+      <mesh position={[-24, H - 0.03, 0]}>
+        <cylinderGeometry args={[0.1, 0.12, 0.06, 12]} />
+        <meshStandardMaterial color="#3a2470" roughness={0.6} />
+      </mesh>
+      <group ref={g} position={[-24, BALL_Y, 0]}>
         <mesh>
-          <icosahedronGeometry args={[0.7, 1]} />
-          <meshStandardMaterial color="#f3e6ff" emissive="#ff9ad8" emissiveIntensity={0.55} roughness={0.15} flatShading />
+          <icosahedronGeometry args={[BALL_R, 2]} />
+          <meshStandardMaterial color="#f3e6ff" emissive="#ff9ad8" emissiveIntensity={0.55} roughness={0.15} metalness={0.2} flatShading />
+        </mesh>
+        {/* hanging cap where the cord meets the ball */}
+        <mesh position={[0, BALL_R + 0.02, 0]}>
+          <cylinderGeometry args={[0.05, 0.09, 0.06, 10]} />
+          <meshStandardMaterial color="#d9a441" roughness={0.4} metalness={0.3} />
         </mesh>
       </group>
       <Halos items={halos} k={0.5} />
