@@ -178,6 +178,18 @@ export function wardrobeColliders(w: Wardrobe): { x: number; z: number; r: numbe
   return [at(0, 0.8, 0.95), at(-1.75, 0.42, 0.6), at(1.75, 0.42, 0.6)];
 }
 
+/**
+ * The Gold Bar in the lobby. Standing at the counter and pressing E opens the drinks menu (when the player has switched
+ * drinks on in Settings). It reports itself through `near` as DRINK_BAR_SLUG.
+ */
+export const DRINK_BAR_SLUG = "drinks";
+export const DRINK_BARS: { id: string; room: RoomId; position: [number, number]; interactRadius: number }[] = [
+  // In front of the lobby bar counter (the counter itself runs along z = -8.63, x -10.5..-4.5)
+  { id: "bar-lobby", room: "lobby", position: [-7.5, -6.6], interactRadius: 2.9 },
+];
+/** Where you wake up after a blackout: the lobby bench, facing into the room. */
+export const WAKE_SPOT = { x: 3.6, z: 7.7, yaw: Math.PI };
+
 /** Large set pieces that block walking but are not games. Room builders put art here. */
 export const PROPS: Prop[] = [
   { id: "lobby-centrepiece", room: "lobby", position: [0, -1], colliderRadius: 2.8 },

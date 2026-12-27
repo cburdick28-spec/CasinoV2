@@ -11,7 +11,7 @@ import PlayerController from "./PlayerController";
 import Rooms from "./Rooms";
 import Stations from "./Stations";
 import Wardrobes from "./Wardrobes";
-import { SPAWN, EYE_HEIGHT, WARDROBE_SLUG } from "./world";
+import { SPAWN, EYE_HEIGHT, WARDROBE_SLUG, DRINK_BAR_SLUG } from "./world";
 import { isFullscreen, requestFs, takeFloorFullscreen } from "@/lib/floorFullscreen";
 import { enterFocus, getFocus } from "./inworld";
 import { dispatchKey } from "./games/bridge";
@@ -20,6 +20,8 @@ import { ActiveController, ActiveStage } from "./games/ActiveGame";
 import RemotePlayers from "./online/RemotePlayers";
 import LocalAvatar from "./online/LocalAvatar";
 import AvatarEditor from "./online/AvatarEditor";
+import DrinkMenu from "./DrinkMenu";
+import DrinkEffects from "./DrinkEffects";
 import ChatBox from "./online/ChatBox";
 import { usePresenceSync } from "./online/presence";
 import { useUser } from "@/lib/UserContext";
@@ -41,6 +43,8 @@ export default function CasinoWalk() {
   const busy = useRef(false);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [bar, setBar] = useState(false);
+  const canvasWrap = useRef<HTMLDivElement>(null);
   const { user } = useUser();
   usePresenceSync(!!user);
 
@@ -62,6 +66,11 @@ export default function CasinoWalk() {
       if (slug === WARDROBE_SLUG) {
         if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
         setEditing(true);
+        return;
+      }
+      if (slug === DRINK_BAR_SLUG) {
+        if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
+        setBar(true);
         return;
       }
       // Games are played right here in the 3D world: the first E sits you down, then the game takes the keys.
@@ -104,6 +113,7 @@ export default function CasinoWalk() {
             }
       }
     >
+      <div ref={canvasWrap} className="absolute inset-0" style={{ transformOrigin: "50% 50%" }}>
       <Canvas
         dpr={[1, 1.5]}
         shadows={false}
@@ -128,6 +138,7 @@ export default function CasinoWalk() {
           <Vignette eskil={false} offset={0.3} darkness={0.65} />
         </EffectComposer>
       </Canvas>
+      </div>
 
       {compact && (
         <button
@@ -140,9 +151,11 @@ export default function CasinoWalk() {
         </button>
       )}
       <ActiveController />
+      {user && <DrinkEffects targetRef={canvasWrap} />}
       <HUD containerRef={wrapRef} onInteract={onInteract} onAvatar={() => setEditing(true)} />
       {user && <ChatBox compact={compact} />}
       {editing && <AvatarEditor onClose={() => setEditing(false)} />}
+      {bar && user && <DrinkMenu onClose={() => setBar(false)} />}
 
       <div
         className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center"

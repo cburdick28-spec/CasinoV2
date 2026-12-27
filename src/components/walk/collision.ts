@@ -1,4 +1,4 @@
-import { PLAYER_RADIUS, PROPS, ROOM_ORDER, ROOMS, STATIONS, WALLS, WARDROBES, WARDROBE_SLUG, roomAt, wardrobeColliders } from "./world";
+import { PLAYER_RADIUS, PROPS, ROOM_ORDER, ROOMS, STATIONS, WALLS, WARDROBES, WARDROBE_SLUG, DRINK_BARS, DRINK_BAR_SLUG, roomAt, wardrobeColliders } from "./world";
 
 /**
  * Pure circle-vs-world collision for the walkable casino. No React, no three.
@@ -192,6 +192,13 @@ export function nearestStation(x: number, z: number): string | null {
     if (d <= w.interactRadius && d < bestD) {
       bestD = d;
       best = WARDROBE_SLUG;
+    }
+  }
+  for (const b of DRINK_BARS) {
+    const d = Math.hypot(x - b.position[0], z - b.position[1]);
+    if (d <= b.interactRadius && d < bestD) {
+      bestD = d;
+      best = DRINK_BAR_SLUG;
     }
   }
   return best;

@@ -9,6 +9,7 @@ import { openChat } from "./online/chat";
 import { GAME_MODULES } from "./games";
 import { dispatchKey, stepBet } from "./games/bridge";
 import { isValidPosition, moveCircle, nearestStation, nearestValidPosition } from "./collision";
+import { getDrunkLevel } from "./drunk";
 import { getWalkState, patchWalkState, toggleThirdPerson } from "./state";
 
 declare global {
@@ -370,8 +371,13 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     // Touch joystick steps away from an in-world game; while framed on a machine the player stands still.
     if (getFocus() && (Math.abs(w.touchMove.x) > 0.2 || Math.abs(w.touchMove.y) > 0.2)) leaveFocus();
     const focusSlug = getFocus();
+    const drunk = getDrunkLevel();
+    const tNow = three.clock.elapsedTime;
+    // Buzzed: you drift sideways a little while walking
+    const stagger = !focusSlug && drunk > 0.05 ? Math.sin(tNow * 1.4) * 0.28 * drunk : 0;
     let ix = focusSlug ? 0 : (k.r ? 1 : 0) - (k.l ? 1 : 0) + w.touchMove.x;
     let iy = focusSlug ? 0 : (k.f ? 1 : 0) - (k.b ? 1 : 0) + w.touchMove.y;
+    if (stagger !== 0 && (ix !== 0 || iy !== 0)) ix += stagger;
     const mag = Math.hypot(ix, iy);
     if (mag > 1) {
       ix /= mag;
@@ -467,6 +473,9 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
       cam.position.lerp(_eye, e);
       cam.quaternion.copy(_qPlayer).slerp(_qFocus, e);
     }
+
+    // Buzzed: the whole view rolls slowly from side to side
+    if (drunk > 0.02) cam.rotateZ((Math.sin(tNow * 0.9) * 0.06 + Math.sin(tNow * 2.3) * 0.015) * drunk);
 
     // Publish.
     const room = roomAt(s.x, s.z);

@@ -26,7 +26,7 @@ function normalize<T>(rows: Record<string, unknown>[]): T[] {
 const NUMERIC_COLUMNS = new Set([
   "id", "user_id", "money", "is_dev", "daily_streak", "timeout_until", "created_at",
   "games_played", "games_won", "games_lost", "total_wagered", "total_won", "biggest_win",
-  "bet", "net", "unlocked_at", "c", "updated_at", "say_at", "acquired_at",
+  "bet", "net", "unlocked_at", "c", "updated_at", "say_at", "acquired_at", "drinks_enabled", "buzz", "buzz_at", "drinks_session", "version", "ok",
 ]);
 
 const SCHEMA = [
@@ -75,6 +75,16 @@ const SCHEMA = [
     value TEXT NOT NULL
   )`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS drinks_enabled INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS buzz INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS buzz_at BIGINT NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS drinks_session INTEGER NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS bj_tables (
+    id TEXT PRIMARY KEY,
+    state TEXT NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    updated_at BIGINT NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS avatar_items (
     user_id INTEGER NOT NULL,
     item_id TEXT NOT NULL,

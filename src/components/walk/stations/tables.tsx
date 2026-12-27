@@ -57,8 +57,8 @@ const bjTable = (seated = false) =>
         const x = Math.sin(a) * 0.74;
         const z = Math.cos(a) * 0.74;
         flatRing(k, x, Y + 0.002, z, 0.1, C.gold, 0.008);
-        // Seated: the Stage deals real cards into the middle seats, so their decorative cards and chips would poke through.
-        if (seated && i >= 1 && i <= 3) continue;
+        // Seated: the Stage draws the real cards and chips at every spot, so the decorative ones would poke through.
+        if (seated) continue;
         flatCard(k, x * 0.82 - 0.03, Y + 0.002, z * 0.82, a, i % 2 ? "h" : "s");
         flatCard(k, x * 0.82 + 0.035, Y + 0.011, z * 0.82 - 0.02, a + 0.15, i === 2 ? "d" : "c");
         chipStack(k, x * 1.17, Y, z * 1.12, [C.red, C.red, C.paper, C.blue, C.blue].slice(0, 2 + (i % 4)));

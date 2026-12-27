@@ -1,15 +1,37 @@
 "use client";
 
+import { useState } from "react";
 import GameShell from "@/components/GameShell";
+import DrinksSetting from "@/components/DrinksSetting";
 import { useUser } from "@/lib/UserContext";
 import { ACHIEVEMENTS, VIP_TIERS } from "@/lib/vip";
 
 export default function ProfilePage() {
   const { user } = useUser();
+  const [tab, setTab] = useState<"profile" | "settings">("profile");
   if (!user) return null;
 
   return (
-    <GameShell title="Profile" emoji={"\u{1F3AD}"} subtitle="Your VIP progress and achievements.">
+    <GameShell title="Profile" emoji={"\u{1F3AD}"} subtitle="Your VIP progress, achievements and settings.">
+      <div className="flex gap-2" role="tablist">
+        {(["profile", "settings"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`btn ${tab === t ? "btn-gold" : "btn-ghost"}`}
+          >
+            {t === "profile" ? "Profile" : "\u2699\uFE0F Settings"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "settings" && <DrinksSetting />}
+
+      {tab === "profile" && (
+      <>
       <div className="panel p-6">
         <h3 className="font-bold mb-4">VIP Tiers</h3>
         <div className="flex flex-col gap-2">
@@ -54,6 +76,8 @@ export default function ProfilePage() {
           })}
         </div>
       </div>
+      </>
+      )}
     </GameShell>
   );
 }

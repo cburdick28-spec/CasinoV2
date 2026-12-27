@@ -160,14 +160,17 @@ export function Card3D({
   dealt = true,
   delay = 0,
   flat = false,
+  tilt = 0.12,
 }: {
   card: Card | null;
   position?: [number, number, number];
   rotationY?: number;
   dealt?: boolean;
   delay?: number;
-  /** Lie face-up on the table, readable from the +z side, instead of standing upright (rotationY is ignored). */
+  /** Lie face-up on the table instead of standing upright. rotationY then turns it about the vertical axis. */
   flat?: boolean;
+  /** Flat cards lean towards the viewer by this many radians (0 = lying completely flat). */
+  tilt?: number;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const t0 = useRef<number | null>(null);
@@ -192,7 +195,7 @@ export function Card3D({
   });
 
   return (
-    <group ref={groupRef} position={position} rotation={flat ? [0.12, 0, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
+    <group ref={groupRef} position={position} rotation={flat ? [tilt, rotationY, 0] : [-Math.PI / 2 + 0.001, 0, rotationY]}>
       {flat && (
         // dark backing plate so white cards pop off the felt
         <mesh position={[0, -0.002, 0]}>
