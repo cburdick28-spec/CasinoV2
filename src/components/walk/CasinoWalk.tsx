@@ -22,6 +22,7 @@ import LocalAvatar from "./online/LocalAvatar";
 import AvatarEditor from "./online/AvatarEditor";
 import DrinkMenu from "./DrinkMenu";
 import DrinkEffects from "./DrinkEffects";
+import DrunkFx from "./DrunkFx";
 import ChatBox from "./online/ChatBox";
 import { usePresenceSync } from "./online/presence";
 import { useUser } from "@/lib/UserContext";
@@ -134,6 +135,7 @@ export default function CasinoWalk() {
         </Suspense>
         <PlayerController onInteract={onInteract} />
         <EffectComposer multisampling={0}>
+          <DrunkFx />
           <Bloom intensity={0.28} luminanceThreshold={1.05} luminanceSmoothing={0.2} mipmapBlur />
           <Vignette eskil={false} offset={0.3} darkness={0.65} />
         </EffectComposer>

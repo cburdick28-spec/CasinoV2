@@ -29,6 +29,32 @@ export function getDrunkLevel(): number {
   return Math.min(1, getBuzz() / BLACKOUT_AT);
 }
 
+/** What every effect reads each frame. One shared object, refilled by `getDrunkFx` (read it, don't keep it). */
+export interface DrunkFx {
+  /** Raw 0..1 buzz. */
+  level: number;
+  /** Buzz with a fast onset (one drink is already clearly felt) and full strength at the top. */
+  e: number;
+  /** 0 until about 55% buzz, then climbs to 1: the "you're wasted" layer (double vision, eyelids, big lurches). */
+  heavy: number;
+  /** 1 normally, much lower when the player asked their system for reduced motion (sway and roll shrink, blur stays). */
+  motion: number;
+}
+const fx: DrunkFx = { level: 0, e: 0, heavy: 0, motion: 1 };
+let reducedMotion: boolean | null = null;
+
+export function getDrunkFx(): DrunkFx {
+  if (reducedMotion === null) {
+    reducedMotion = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+  }
+  const level = getDrunkLevel();
+  fx.level = level;
+  fx.e = level > 0 ? Math.pow(level, 0.7) : 0;
+  fx.heavy = level > 0.55 ? Math.pow((level - 0.55) / 0.45, 1.4) : 0;
+  fx.motion = reducedMotion ? 0.3 : 1;
+  return fx;
+}
+
 export interface BlackoutView {
   outcome: BlackoutOutcome;
   amount: number;

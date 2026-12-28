@@ -2,14 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { Euler, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { EYE_HEIGHT, roomAt, stationBySlug } from "./world";
 import { getFocus, leaveFocus } from "./inworld";
 import { openChat } from "./online/chat";
 import { GAME_MODULES } from "./games";
 import { dispatchKey, stepBet } from "./games/bridge";
 import { isValidPosition, moveCircle, nearestStation, nearestValidPosition } from "./collision";
-import { getDrunkLevel } from "./drunk";
+import { getDrunkFx } from "./drunk";
 import { getWalkState, patchWalkState, toggleThirdPerson } from "./state";
 
 declare global {
@@ -31,6 +31,7 @@ declare global {
   }
 }
 
+const BASE_FOV = 70; // matches the Canvas camera in CasinoWalk; drinks wobble it around this
 const WALK_SPEED = 4.4; // m/s
 const SPRINT_SPEED = 7.4;
 const ACCEL_RATE = 11; // 1/s, how fast velocity chases the target while keys are held
@@ -371,10 +372,18 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     // Touch joystick steps away from an in-world game; while framed on a machine the player stands still.
     if (getFocus() && (Math.abs(w.touchMove.x) > 0.2 || Math.abs(w.touchMove.y) > 0.2)) leaveFocus();
     const focusSlug = getFocus();
-    const drunk = getDrunkLevel();
+    const fx = getDrunkFx();
+    const drunk = fx.e;
+    const heavy = fx.heavy;
     const tNow = three.clock.elapsedTime;
-    // Buzzed: you drift sideways a little while walking
-    const stagger = !focusSlug && drunk > 0.05 ? Math.sin(tNow * 1.4) * 0.28 * drunk : 0;
+    // Buzzed: you weave while walking (three overlapping sways), and once you're wasted you get shoved sideways by
+    // a sudden lurch every few seconds.
+    let stagger = 0;
+    if (!focusSlug && drunk > 0.03) {
+      stagger = (Math.sin(tNow * 1.4) * 0.55 + Math.sin(tNow * 0.53 + 1.7) * 0.35 + Math.sin(tNow * 3.1) * 0.12) * drunk;
+      const burst = Math.sin(tNow * 0.61) * Math.sin(tNow * 1.13 + 1.2);
+      if (burst > 0.78) stagger += Math.sign(Math.sin(tNow * 0.29 + 0.6)) * ((burst - 0.78) / 0.22) * 1.4 * heavy;
+    }
     let ix = focusSlug ? 0 : (k.r ? 1 : 0) - (k.l ? 1 : 0) + w.touchMove.x;
     let iy = focusSlug ? 0 : (k.f ? 1 : 0) - (k.b ? 1 : 0) + w.touchMove.y;
     if (stagger !== 0 && (ix !== 0 || iy !== 0)) ix += stagger;
@@ -388,7 +397,11 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
     // Player space to world space. Forward is (sin yaw, cos yaw), right is (-cos yaw, sin yaw).
     const sinY = Math.sin(s.yaw);
     const cosY = Math.cos(s.yaw);
-    const speed = k.sprint && inputMag > 0 ? SPRINT_SPEED : WALK_SPEED;
+    // Drunk legs are slower, and the heading slowly wanders while you walk.
+    const speed = (k.sprint && inputMag > 0 ? SPRINT_SPEED : WALK_SPEED) * (1 - 0.3 * drunk);
+    if (drunk > 0.1 && inputMag > 0 && !focusSlug) {
+      s.yaw += (Math.sin(tNow * 0.7 + 0.4) * 0.2 * drunk + Math.sin(tNow * 1.9) * 0.3 * heavy) * dt;
+    }
     const tvx = (sinY * iy - cosY * ix) * speed;
     const tvz = (cosY * iy + sinY * ix) * speed;
 
@@ -474,8 +487,22 @@ export default function PlayerController({ onInteract }: { onInteract: (slug: st
       cam.quaternion.copy(_qPlayer).slerp(_qFocus, e);
     }
 
-    // Buzzed: the whole view rolls slowly from side to side
-    if (drunk > 0.02) cam.rotateZ((Math.sin(tNow * 0.9) * 0.06 + Math.sin(tNow * 2.3) * 0.015) * drunk);
+    // Buzzed: the view rolls, nods and breathes in and out. Wasted: your head sags and the roll gets wild.
+    if (drunk > 0.02) {
+      const mo = fx.motion;
+      const roll = (Math.sin(tNow * 0.9) * 0.12 + Math.sin(tNow * 2.3) * 0.04 + Math.sin(tNow * 0.37) * 0.05) * drunk + Math.sin(tNow * 1.3) * 0.08 * heavy;
+      cam.rotateZ(roll * mo);
+      const nod = Math.sin(tNow * 1.1 + 0.5) * 0.035 * drunk - heavy * 0.1 * (0.5 + 0.5 * Math.sin(tNow * 0.5));
+      cam.rotateX(nod * mo);
+    }
+    if ((cam as PerspectiveCamera).isPerspectiveCamera) {
+      const pc = cam as PerspectiveCamera;
+      const wantFov = BASE_FOV + (Math.sin(tNow * 0.8) * 4 * drunk + Math.sin(tNow * 0.31) * 5 * heavy) * fx.motion;
+      if (Math.abs(pc.fov - wantFov) > 0.01) {
+        pc.fov = wantFov;
+        pc.updateProjectionMatrix();
+      }
+    }
 
     // Publish.
     const room = roomAt(s.x, s.z);
