@@ -1,4 +1,4 @@
-import { shuffle } from "@/lib/rng";
+import { shuffle } from "../rng";
 
 export const KENO_MAX_NUMBER = 40;
 export const KENO_DRAW_COUNT = 10;

@@ -1,4 +1,4 @@
-import { randInt } from "@/lib/rng";
+import { randInt } from "../rng";
 
 export type SicBoBetType = "big" | "small" | "anyTriple" | "specificTriple" | "number";
 

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import RouletteScene3D from "@/components/three/RouletteScene3D";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
+import { secsUntil, tableLine, useSharedTable, type SharedSeat, type SharedView, type SyncInfo } from "./useSharedTable";
 
 /** Seated at the player edge of the oval table: number grid in the foreground, the wheel on its stand behind it. */
 export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.65, 1.5], target: [0, 0.3, -0.2] };
@@ -29,25 +30,14 @@ const OUTSIDE_BETS: { type: BetType; label: string; payout: string }[] = [
 const RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const numColor = (n: number) => (n === 0 ? "green" : RED_NUMBERS.has(n) ? "red" : "black");
 const money = (n: number) => `$${n.toLocaleString()}`;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 interface BetSlip {
   type: BetType;
   amount: number;
   number?: number;
 }
-interface BetResult extends BetSlip {
-  win: boolean;
-  payout: number;
-}
-interface SpinResponse {
-  spin: number;
-  color: string;
-  results: BetResult[];
-  totalBet: number;
-  totalPayout: number;
-  net: number;
-  error?: string;
+interface RView extends SharedView {
+  outcome: { n: number } | null;
 }
 interface View {
   spinning: boolean;
@@ -67,17 +57,43 @@ function slipLine(slip: BetSlip[]) {
   return [...merged].map(([k, v]) => `${k} ${money(v)}`).join(" · ");
 }
 
+const wagerOf = (s: SharedSeat | null | undefined): BetSlip[] => (s?.wager as { bets: BetSlip[] } | null)?.bets ?? [];
+const netOf = (s: SharedSeat) => (s.payout ?? 0) - s.stake;
+const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
+
 interface Ui {
   slip: BetSlip[];
   type: BetType;
   num: number;
 }
 
-function barFor(ui: Ui, status?: string): GameBar {
+function barFor(ui: Ui, v: RView | null, info: SyncInfo<RView>): GameBar {
+  if (!v) return { hint: "Joining the table…" };
+  const me = v.you === null ? null : v.seats[v.you];
+  if (!me || !info.joined) {
+    return { status: "You are not seated at this table", buttons: [{ id: "join", label: "Take a seat", primary: true }], hint: "Esc or W A S D to step away" };
+  }
+  const secs = secsUntil(v.deadline, info.now);
   const total = ui.slip.reduce((s, b) => s + b.amount, 0);
+  const locked = v.seats.filter((x) => x?.locked).length;
+  const seated = v.seats.filter((x) => x).length;
+  let status: string;
+  if (v.phase === "bet") {
+    status = me.locked
+      ? `Your bets: ${slipLine(wagerOf(me))} · spinning in ${secs}s`
+      : ui.slip.length
+        ? `Slip: ${slipLine(ui.slip)} (total ${money(total)}) · round closes in ${secs}s`
+        : `Place your bets · round closes in ${secs}s`;
+  } else if (v.phase === "result" && v.outcome) {
+    const mine = me.locked ? ` · you ${signed(netOf(me))}` : "";
+    status = `${v.outcome.n} ${numColor(v.outcome.n)}${mine} · next round in ${secs}s`;
+  } else {
+    status = ui.slip.length ? `Slip: ${slipLine(ui.slip)} (total ${money(total)})` : "Place your bets, then lock them in";
+  }
+  const open = (v.phase === "idle" || v.phase === "bet") && !me.locked;
   return {
     bet: true,
-    status: status ?? (ui.slip.length ? `Slip: ${slipLine(ui.slip)}  (total ${money(total)})` : "Place your bets, then spin once"),
+    status,
     choices: [
       {
         id: "type",
@@ -98,28 +114,78 @@ function barFor(ui: Ui, status?: string): GameBar {
     },
     buttons: [
       { id: "place", label: "Place bet" },
-      { id: "spin", label: "Spin", primary: true, disabled: ui.slip.length === 0 },
+      { id: "spin", label: locked > 0 && seated > 1 ? "Lock bets" : "Spin", primary: true, disabled: ui.slip.length === 0 || !open },
       { id: "undo", label: "Undo", disabled: ui.slip.length === 0 },
       { id: "clear", label: "Clear", tone: "danger", disabled: ui.slip.length === 0 },
     ],
-    hint: "Even chances 1:1 · dozens, columns 2:1 · straight 35:1",
+    hint: `${tableLine(v)}${seated > 1 ? ` · ${locked}/${seated} locked in` : ""}`,
   };
 }
 
 export function Controller() {
   const g = useGameController("roulette");
   const ui = useRef<Ui>({ slip: [], type: "red", num: 0 });
-  const alive = useRef(true);
+  const tr = useRef({ primed: false, animated: -1, announced: -1, timer: null as ReturnType<typeof setTimeout> | null, alive: true, latest: null as RView | null });
   useEffect(() => {
-    alive.current = true;
-    g.setBar(barFor(ui.current));
-    g.setView({ spinning: false, winning: null } satisfies View);
+    const t = tr.current;
+    t.alive = true;
     return () => {
-      alive.current = false;
+      t.alive = false;
+      if (t.timer) clearTimeout(t.timer);
     };
-  }, [g]);
+  }, []);
 
-  const publish = (status?: string) => g.update(barFor(ui.current, status));
+  const table = useSharedTable<RView>("roulette", camera, (view, info) => {
+    const t = tr.current;
+    t.latest = view;
+    if (!view) {
+      g.setBar(barFor(ui.current, null, info));
+      return;
+    }
+    const me = view.you === null ? null : view.seats[view.you];
+    if (info.fresh) {
+      if (!t.primed) {
+        // Joined in the middle of a round: show the result as it stands, don't replay the spin.
+        t.primed = true;
+        if (view.phase === "result") {
+          t.animated = view.round;
+          if (!me?.locked) t.announced = view.round;
+        }
+      }
+      if (view.phase === "result" && view.outcome && t.animated !== view.round) {
+        t.animated = view.round;
+        const n = view.outcome.n;
+        g.setView({ spinning: true, winning: n } satisfies View);
+        g.clearMessage();
+        if (t.timer) clearTimeout(t.timer);
+        // The wheel tweens to the real pocket; the result line waits for it to land (the 2D page waits the same 2.6s).
+        t.timer = setTimeout(() => {
+          t.timer = null;
+          if (!t.alive) return;
+          g.setView({ spinning: false, winning: n } satisfies View);
+          const cur = t.latest;
+          const mine = cur && cur.you !== null ? cur.seats[cur.you] : null;
+          if (mine && mine.locked && t.announced !== view.round) {
+            t.announced = view.round;
+            const net = netOf(mine);
+            g.message(net >= 0 ? "win" : "lose", `${n} ${numColor(n)} — ${signed(net)}`);
+            g.toast(net >= 0 ? "win" : "lose", signed(net));
+            if (wagerOf(mine).some((b) => b.type === "straight" && b.number === n)) g.celebrate();
+            g.refresh();
+          }
+        }, 2600);
+      } else if (!t.timer) {
+        g.setView({ spinning: false, winning: view.outcome?.n ?? null } satisfies View);
+      }
+      if (view.phase === "bet" && info.prev?.phase === "result") g.refresh();
+    }
+    g.update(barFor(ui.current, view, info));
+  });
+
+  const publish = () => {
+    const v = table.view();
+    g.update(barFor(ui.current, v, { joined: table.joined(), now: table.now(), fresh: false, prev: v }));
+  };
 
   function place(type: BetType) {
     const amount = Math.floor(g.bet());
@@ -129,50 +195,31 @@ export function Controller() {
     publish();
   }
 
-  async function spin() {
+  async function lockIn() {
     const slip = ui.current.slip;
     if (slip.length === 0) return;
     if (!g.user()) {
       g.message("info", "Log in to place a bet");
       return;
     }
-    const total = slip.reduce((s, b) => s + b.amount, 0);
-    if (total > g.balance()) {
+    if (slip.reduce((s, b) => s + b.amount, 0) > g.balance()) {
       g.message("lose", "Not enough balance for that slip");
       return;
     }
-    g.setBusy(true);
-    g.clearMessage();
-    g.setView({ spinning: true, winning: null } satisfies View);
-    const res = await g.request<SpinResponse>("POST", { bets: slip });
-    if (!res.ok || typeof res.data.spin !== "number") {
-      const err = res.data.error || "Something went wrong";
-      g.toast("lose", err);
-      if (!alive.current) return;
-      g.setView({ spinning: false, winning: null } satisfies View);
-      g.setBusy(false);
-      g.message("lose", err);
-      return;
-    }
-    const d = res.data;
-    // The wheel tweens to the real pocket; the result line waits for it to land (the 2D page waits the same 2.6s).
-    if (alive.current) g.setView({ spinning: true, winning: d.spin } satisfies View);
-    await sleep(2600);
-    const sign = d.net >= 0 ? "+" : "-";
-    g.toast(d.net >= 0 ? "win" : "lose", `${sign}${money(Math.abs(d.net))}`);
-    g.refresh();
-    if (!alive.current) return;
-    ui.current.slip = [];
-    g.setView({ spinning: false, winning: d.spin } satisfies View);
-    g.setBusy(false);
-    g.message(d.net >= 0 ? "win" : "lose", `${d.spin} ${numColor(d.spin)} — ${sign}${money(Math.abs(d.net))}`);
-    publish(d.results.map((r) => `${betLabel(r)} ${r.win ? `+${money(r.payout - r.amount)}` : `-${money(r.amount)}`}`).join(" · "));
-    if (d.results.some((r) => r.win && r.type === "straight")) g.celebrate();
+    const res = await table.act("lock", { wager: { bets: slip } });
+    if (res.ok) {
+      ui.current.slip = [];
+      g.clearMessage();
+      g.refresh();
+    } else g.message("lose", res.data.error || "Something went wrong");
+    publish();
   }
 
   useActionHandler((id) => {
     const [head, rest] = id.split(":");
-    if (head === "type") {
+    if (id === "join") {
+      void table.join();
+    } else if (head === "type") {
       const type = rest as BetType;
       if (type === ui.current.type) place(type);
       else {
@@ -191,7 +238,7 @@ export function Controller() {
       ui.current.slip = [];
       g.clearMessage();
       publish();
-    } else if (id === "spin") void spin();
+    } else if (id === "spin") void lockIn();
   });
 
   return null;
