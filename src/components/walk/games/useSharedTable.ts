@@ -52,7 +52,7 @@ export interface SyncInfo<V> {
 type Reply<V> = { ok: boolean; status: number; data: { view?: V; error?: string } };
 
 const POLL_MS = 700;
-const POLL_LIVE_MS = 400;
+const POLL_LIVE_MS = 200;
 const TICK_MS = 250;
 
 export function useSharedTable<V extends SharedView>(slug: string, camera: TableCam, sync: (view: V | null, info: SyncInfo<V>) => void) {
