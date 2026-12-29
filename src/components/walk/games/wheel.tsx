@@ -4,77 +4,85 @@ import { useEffect, useRef } from "react";
 import WheelScene3D from "@/components/three/WheelScene3D";
 import { WHEEL_ORDER } from "@/lib/games/wheel";
 import { useActionHandler, useGameController } from "./useGameController";
-import { useGameView, type Vec3 } from "./bridge";
+import { useGameView, type GameBar, type Vec3 } from "./bridge";
+import { canBet, crowdHint, endFlow, flowStep, lockLabel, lockWager, money, netOf, newFlow, notSeatedBar, roundStatus, signed, useSharedTable, type SharedView, type SyncInfo } from "./useSharedTable";
 
 /** Standing back from the big vertical wheel (centre y 1.38 on its frame), aimed low so the wheel sits above the control bar. */
 export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.4, 4.3], target: [0, 0.45, 0] };
 
-interface SpinResponse {
-  index: number;
-  mult: number;
-  payout: number;
-  won: boolean;
-  error?: string;
+interface WView extends SharedView {
+  outcome: { index: number; mult: number } | null;
 }
 interface View {
   index: number | null;
   spinning: boolean;
 }
 
-const money = (n: number) => `$${n.toLocaleString()}`;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The wheel tweens to the true slice; the result waits for it to stop (the 2D page waits 3.1s). */
+const SPIN_MS = 3100;
 const HINT = "0x bust (dark) · 0.5x blue · 1x green · 1.5-2x gold · 3x and 5x red";
+
+function barFor(v: WView | null, info: SyncInfo<WView>, spinning: boolean): GameBar {
+  if (!v) return { hint: "Joining the table…" };
+  const me = v.you === null ? null : v.seats[v.you];
+  if (!me || !info.joined) return notSeatedBar();
+  const mine = (me.wager as { amount: number } | null)?.amount ?? 0;
+  const status = roundStatus(v, info.now, me, {
+    open: "One spin, one multiplier: from a total bust up to 5x",
+    locked: `Your bet: ${money(mine)}`,
+    result: spinning || !v.outcome ? "Spinning…" : `Landed on ${v.outcome.mult}x${me.locked ? ` · you ${signed(netOf(me))}` : ""}`,
+  });
+  return {
+    bet: true,
+    betLocked: !canBet(v, me),
+    status,
+    buttons: [{ id: "spin", label: me.locked ? "Bet locked" : lockLabel(v, "Spin"), primary: true, disabled: !canBet(v, me) }],
+    hint: `${crowdHint(v)} · ${HINT}`,
+  };
+}
 
 export function Controller() {
   const g = useGameController("wheel");
-  const alive = useRef(true);
-
+  const fl = useRef(newFlow<WView>());
   useEffect(() => {
-    alive.current = true;
-    g.setBar({ bet: true, status: "One spin, one multiplier: from a total bust up to 5x", buttons: [{ id: "spin", label: "Spin", primary: true }], hint: HINT });
-    g.setView({ index: null, spinning: false } satisfies View);
-    return () => {
-      alive.current = false;
-    };
-  }, [g]);
+    const f = fl.current;
+    f.alive = true;
+    return () => endFlow(f);
+  }, []);
+
+  const table = useSharedTable<WView>("wheel", camera, (view, info) => {
+    const f = fl.current;
+    if (!view) {
+      g.setBar(barFor(null, info, false));
+      return;
+    }
+    flowStep(f, view, info, {
+      animMs: SPIN_MS,
+      start(v) {
+        g.clearMessage();
+        g.setView({ index: v.outcome?.index ?? null, spinning: true } satisfies View);
+      },
+      land(v, mine) {
+        g.setView({ index: v.outcome?.index ?? null, spinning: false } satisfies View);
+        if (!mine || !v.outcome) return;
+        const net = netOf(mine);
+        const mult = v.outcome.mult;
+        g.message(mult === 0 || net < 0 ? "lose" : "win", mult === 0 ? `Busted — ${signed(net)}` : `${mult}x — ${signed(net)}`);
+        g.toast(net >= 0 ? "win" : "lose", `${mult}x — ${signed(net)}`);
+        if (mult >= 3) g.celebrate();
+        g.refresh();
+      },
+      rest(v) {
+        g.setView({ index: v.outcome?.index ?? null, spinning: false } satisfies View);
+      },
+      next: () => g.refresh(),
+    });
+    g.update(barFor(view, info, f.timer !== null));
+  });
 
   useActionHandler(async (id) => {
-    if (id !== "spin") return;
-    if (!g.user()) {
-      g.message("info", "Log in to place a bet");
-      return;
-    }
-    const bet = Math.floor(g.bet());
-    if (bet < 1 || bet > g.balance()) {
-      g.message("lose", "Not enough balance for that bet");
-      return;
-    }
-    g.setBusy(true);
-    g.clearMessage();
-    g.setView({ index: null, spinning: true } satisfies View);
-    const res = await g.request<SpinResponse>("POST", { bet });
-    if (!res.ok || typeof res.data.index !== "number") {
-      const err = res.data.error || "Something went wrong";
-      g.toast("lose", err);
-      if (!alive.current) return;
-      g.setView({ index: null, spinning: false } satisfies View);
-      g.setBusy(false);
-      g.message("lose", err);
-      return;
-    }
-    const d = res.data;
-    // The wheel tweens to the true slice; the result waits for it to stop (the 2D page waits 3.1s).
-    if (alive.current) g.setView({ index: d.index, spinning: true } satisfies View);
-    await sleep(3100);
-    const net = d.payout - bet;
-    g.toast(net >= 0 ? "win" : "lose", `${d.mult}x — ${net >= 0 ? "+" : ""}${money(net)}`);
-    if (d.mult >= 3) g.celebrate();
-    g.refresh();
-    if (!alive.current) return;
-    g.setView({ index: d.index, spinning: false } satisfies View);
-    g.setBusy(false);
-    g.message(d.mult === 0 || net < 0 ? "lose" : "win", d.mult === 0 ? `Busted — -${money(bet)}` : net >= 0 ? `${d.mult}x — +${money(net)}` : `${d.mult}x — -${money(Math.abs(net))}`);
-    g.update({ bet: true, status: `Landed on ${d.mult}x`, buttons: [{ id: "spin", label: "Spin", primary: true }], hint: HINT });
+    if (id === "join") void table.join();
+    else if (id === "spin") await lockWager(g, table, { amount: Math.floor(g.bet()) }, Math.floor(g.bet()));
   });
 
   return null;

@@ -308,7 +308,8 @@ export interface SeatView {
   wager: unknown;
   payout: number | null;
   cash: number | null;
-  held: boolean;
+  /** Bets carried between rounds (craps line bets). Public, like chips on a real table. */
+  held: unknown;
 }
 
 export interface RoundView {
@@ -334,7 +335,7 @@ export function viewFor(t: RoundState, p: RoundPlugin, uid: number, now: number)
     phase: t.phase,
     deadline: t.deadline,
     round: t.round,
-    seats: t.seats.map((s) => (s ? { uid: s.uid, name: s.name, locked: s.locked, stake: s.stake, wager: s.locked ? s.wager : null, payout: s.payout, cash: s.cash, held: s.held != null } : null)),
+    seats: t.seats.map((s) => (s ? { uid: s.uid, name: s.name, locked: s.locked, stake: s.stake, wager: s.locked ? s.wager : null, payout: s.payout, cash: s.cash, held: s.held ?? null } : null)),
     shared: t.shared,
     outcome: t.phase === "run" ? null : t.outcome,
     startedAt: t.phase === "run" ? t.startedAt : null,

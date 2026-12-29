@@ -3,153 +3,166 @@
 import { useEffect, useRef } from "react";
 import { Die3D } from "@/components/three/Dice3D";
 import { useActionHandler, useGameController } from "./useGameController";
-import { useGameSession, useGameView, type GameBar, type Vec3 } from "./bridge";
+import { useGameView, type GameBar, type Vec3 } from "./bridge";
+import { canBet, crowdHint, endFlow, flowStep, lockWager, money, newFlow, notSeatedBar, roundStatus, signed, useSharedTable, type SharedSeat, type SharedView, type SyncInfo } from "./useSharedTable";
 
 /** Seated at the player rail of the craps table, looking down the layout where the dice land. */
 export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.55, 1.0], target: [0, 0.8, -0.05] };
 
-interface CrapsState {
-  phase: "come_out" | "point";
-  point: number | null;
-  bet: number;
-  oddsBet: number;
+interface Held {
+  line: number;
+  odds: number;
 }
-interface RollResponse {
-  dice: [number, number];
-  total: number;
-  outcome: "win" | "lose" | "continue";
-  message: string;
-  payout: number;
-  state: CrapsState | null;
-  error?: string;
+interface Wager {
+  pass: number;
+  field: number;
+  odds: number;
+}
+interface CView extends SharedView {
+  shared: { point: number | null };
+  outcome: { dice: [number, number]; total: number } | null;
 }
 interface View {
   dice: [number, number];
   rolling: boolean;
 }
+interface Ui {
+  staged: Wager;
+  /** What the table looked like before the roll that is being shown (for the result line). */
+  before: { point: number | null; held: Held | null };
+  dice: [number, number];
+}
 
-const money = (n: number) => `$${n.toLocaleString()}`;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The dice tumble and settle before the roll is read out. */
+const ROLL_MS = 2000;
+/** Odds can be at most this many times the pass line bet. */
+const ODDS_CAP = 5;
 
-function barFor(st: CrapsState | null, bet: number): GameBar {
-  if (!st) {
-    return {
-      bet: true,
-      betLocked: false,
-      status: "Come out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else sets your point",
-      buttons: [{ id: "roll", label: "Come Out Roll", primary: true }],
-      hint: "Esc or W A S D to step away",
-    };
-  }
+const heldOf = (s: SharedSeat | null | undefined) => (s?.held as Held | null | undefined) ?? null;
+const wagerOf = (s: SharedSeat | null | undefined): Wager => (s?.wager as Wager | null) ?? { pass: 0, field: 0, odds: 0 };
+const stagedLine = (w: Wager) =>
+  [w.pass ? `Pass ${money(w.pass)}` : "", w.field ? `Field ${money(w.field)}` : "", w.odds ? `Odds ${money(w.odds)}` : ""].filter(Boolean).join(" · ");
+const empty = (w: Wager) => w.pass + w.field + w.odds === 0;
+
+function barFor(ui: Ui, v: CView | null, info: SyncInfo<CView>, rolling: boolean, bet: number): GameBar {
+  if (!v) return { hint: "Joining the table…" };
+  const me = v.you === null ? null : v.seats[v.you];
+  if (!me || !info.joined) return notSeatedBar();
+  const open = canBet(v, me);
+  const point = v.shared.point;
+  const held = heldOf(me);
+  const heldLine = held ? `Your line ${money(held.line)}${held.odds > 0 ? ` + ${money(held.odds)} odds` : ""}` : "";
+  const table = point === null ? "Come out roll: 7 or 11 wins, 2, 3 or 12 loses, anything else sets the point" : `Point is ${point} · hit it before a 7`;
+  const o = v.outcome;
+  const status = roundStatus(v, info.now, me, {
+    open: [table, heldLine, empty(ui.staged) ? "" : `Staged: ${stagedLine(ui.staged)}`].filter(Boolean).join(" · "),
+    locked: `Your bets are in${held ? ` · ${heldLine}` : ""}${stagedLine(wagerOf(me)) ? ` · ${stagedLine(wagerOf(me))}` : ""}`,
+    result: rolling || !o ? "Rolling…" : `${o.dice[0]} + ${o.dice[1]} = ${o.total}${point !== null ? ` · point ${point}` : ""}`,
+  });
+  const canPass = open && point === null && !held;
+  const canOdds = open && point !== null && !!held && held.odds + ui.staged.odds + bet <= held.line * ODDS_CAP;
+  const ready = !empty(ui.staged) || !!held;
   return {
     bet: true,
     betLocked: false,
-    status: `Point: ${st.point} · Bet ${money(st.bet)}${st.oddsBet > 0 ? ` + ${money(st.oddsBet)} odds` : ""}`,
+    status,
     buttons: [
-      { id: "roll", label: "Roll", primary: true },
-      { id: "odds", label: `Add Odds ${money(bet)}` },
+      { id: "pass", label: `Pass line ${money(bet)}`, disabled: !canPass },
+      { id: "field", label: `Field ${money(bet)}`, disabled: !open },
+      { id: "odds", label: `Odds ${money(bet)}`, disabled: !canOdds },
+      { id: "roll", label: me.locked ? "Bets locked" : point === null ? "Come out roll" : "Roll", primary: true, disabled: !open || !ready },
+      { id: "clear", label: "Clear", tone: "danger", disabled: empty(ui.staged) || !open },
     ],
-    hint: "Point wins, 7 loses · Up/Down = odds amount",
+    hint: `${crowdHint(v)} · Pass bets stay up until the point is made or a 7 rolls`,
   };
 }
 
 export function Controller() {
   const g = useGameController("craps");
-  const st = useRef<CrapsState | null>(null);
-  const dice = useRef<[number, number]>([3, 4]);
-  const alive = useRef(true);
-  const bet = useGameSession((s) => s.bet);
-
-  // The odds button shows the stepper's amount, so re-publish it when the stepper moves.
+  const fl = useRef(newFlow<CView>());
+  const ui = useRef<Ui>({ staged: { pass: 0, field: 0, odds: 0 }, before: { point: null, held: null }, dice: [3, 4] });
   useEffect(() => {
-    if (st.current) g.update(barFor(st.current, bet));
-  }, [g, bet]);
+    const f = fl.current;
+    f.alive = true;
+    return () => endFlow(f);
+  }, []);
 
-  // Pick up a point that is still running on the server.
-  useEffect(() => {
-    alive.current = true;
-    g.setBar(barFor(null, g.bet()));
-    g.setView({ dice: dice.current, rolling: false } satisfies View);
-    void g.request<{ state?: CrapsState | null }>("GET").then((res) => {
-      if (alive.current && res.ok && res.data.state) {
-        st.current = res.data.state;
-        g.update(barFor(st.current, g.bet()));
-      }
+  const table = useSharedTable<CView>("craps", camera, (view, info) => {
+    const f = fl.current;
+    if (!view) {
+      g.setBar(barFor(ui.current, null, info, false, g.bet()));
+      return;
+    }
+    flowStep(f, view, info, {
+      animMs: ROLL_MS,
+      start(v, i) {
+        const u = ui.current;
+        g.clearMessage();
+        const prev = i.prev;
+        u.before = { point: prev ? prev.shared.point : v.shared.point, held: heldOf(prev && prev.you !== null ? prev.seats[prev.you] : null) };
+        u.dice = v.outcome?.dice ?? u.dice;
+        g.setView({ dice: u.dice, rolling: true } satisfies View);
+      },
+      involved: (seat) => seat.locked || !!ui.current.before.held,
+      land(v, mine) {
+        const u = ui.current;
+        g.setView({ dice: u.dice, rolling: false } satisfies View);
+        if (!mine || !v.outcome) return;
+        const { total, dice } = v.outcome;
+        const w = wagerOf(mine);
+        const was = u.before.held ? u.before.held.line + u.before.held.odds : 0;
+        const carry = heldOf(mine) ? heldOf(mine)!.line + heldOf(mine)!.odds : 0;
+        const net = (mine.payout ?? 0) + carry - mine.stake - was;
+        const pt = u.before.point;
+        const notes: string[] = [];
+        if (was > 0 || w.pass > 0) {
+          if (pt === null) notes.push(total === 7 || total === 11 ? "Natural, pass line wins" : [2, 3, 12].includes(total) ? "Craps, pass line loses" : `Point is ${total}`);
+          else notes.push(total === pt ? "Point made, pass line wins" : total === 7 ? "Seven out, pass line loses" : `No decision, point stays ${pt}`);
+        }
+        if (w.field > 0) notes.push([2, 3, 4, 9, 10, 11, 12].includes(total) ? "Field wins" : "Field loses");
+        const text = `${dice[0]} + ${dice[1]} = ${total}.  ${notes.join(" · ")}${net !== 0 ? ` (${signed(net)})` : ""}`;
+        g.message(net > 0 ? "win" : net < 0 ? "lose" : "info", text);
+        if (net !== 0) g.toast(net > 0 ? "win" : "lose", signed(net));
+        if (net >= Math.max(1, mine.stake + was) * 2) g.celebrate();
+        g.refresh();
+      },
+      rest(v) {
+        const u = ui.current;
+        if (v.outcome) u.dice = v.outcome.dice;
+        g.setView({ dice: u.dice, rolling: false } satisfies View);
+      },
+      next: () => g.refresh(),
     });
-    return () => {
-      alive.current = false;
-    };
-  }, [g]);
+    g.update(barFor(ui.current, view, info, f.timer !== null, g.bet()));
+  });
 
-  async function roll() {
-    const first = !st.current;
-    if (!g.user()) {
-      g.message("info", "Log in to place a bet");
-      return;
-    }
-    if (first && g.bet() > g.balance()) {
-      g.message("lose", "Not enough balance for that bet");
-      return;
-    }
-    g.setBusy(true);
+  const publish = () => {
+    const v = table.view();
+    g.update(barFor(ui.current, v, { joined: table.joined(), now: table.now(), fresh: false, prev: v }, fl.current.timer !== null, g.bet()));
+  };
+
+  function stage(kind: keyof Wager) {
+    const amount = Math.floor(g.bet());
+    if (amount < 1) return;
+    ui.current.staged = { ...ui.current.staged, [kind]: ui.current.staged[kind] + amount };
     g.clearMessage();
-    g.setView({ dice: dice.current, rolling: true } satisfies View);
-    const res = await g.request<RollResponse>("POST", { action: "roll", bet: first ? g.bet() : undefined });
-    if (!res.ok || !res.data.dice) {
-      const err = res.data.error || "Something went wrong";
-      g.toast("lose", err);
-      if (!alive.current) return;
-      g.setView({ dice: dice.current, rolling: false } satisfies View);
-      g.setBusy(false);
-      g.message("lose", err);
-      return;
-    }
-    const d = res.data;
-    dice.current = d.dice;
-    // Tumble with the true dice already loaded, then let them settle before the result is read out.
-    if (alive.current) g.setView({ dice: d.dice, rolling: true } satisfies View);
-    await sleep(1500);
-    if (alive.current) g.setView({ dice: d.dice, rolling: false } satisfies View);
-    await sleep(500);
-    if (d.outcome !== "continue") g.toast(d.outcome === "win" ? "win" : "lose", d.message);
-    g.refresh();
-    if (!alive.current) return;
-    st.current = d.state;
-    g.setBusy(false);
-    g.update(barFor(st.current, g.bet()));
-    g.message(d.outcome === "win" ? "win" : d.outcome === "lose" ? "lose" : "info", `${d.dice[0]} + ${d.dice[1]} = ${d.total}.  ${d.message}`);
-    if (d.outcome === "win") g.celebrate();
+    publish();
   }
 
-  async function addOdds() {
-    if (!g.user()) {
-      g.message("info", "Log in to place a bet");
-      return;
-    }
-    const amount = Math.floor(g.bet());
-    if (amount < 1 || amount > g.balance()) {
-      g.message("lose", "Not enough balance for that odds bet");
-      return;
-    }
-    g.setBusy(true);
-    const res = await g.request<{ state?: CrapsState; error?: string }>("POST", { action: "add_odds", amount });
-    if (!alive.current) return;
-    g.setBusy(false);
-    if (!res.ok || !res.data.state) {
-      const err = res.data.error || "Something went wrong";
-      g.message("lose", err);
-      g.toast("lose", err);
-      return;
-    }
-    st.current = res.data.state;
-    g.update(barFor(st.current, g.bet()));
-    g.message("info", `Odds bet added: ${money(amount)}`);
-    g.refresh();
+  async function roll() {
+    const w = ui.current.staged;
+    const ok = await lockWager(g, table, w, w.pass + w.field + w.odds);
+    if (ok) ui.current.staged = { pass: 0, field: 0, odds: 0 };
+    publish();
   }
 
   useActionHandler((id) => {
-    if (id === "roll") void roll();
-    else if (id === "odds") void addOdds();
+    if (id === "join") void table.join();
+    else if (id === "pass" || id === "field" || id === "odds") stage(id);
+    else if (id === "clear") {
+      ui.current.staged = { pass: 0, field: 0, odds: 0 };
+      publish();
+    } else if (id === "roll") void roll();
   });
 
   return null;

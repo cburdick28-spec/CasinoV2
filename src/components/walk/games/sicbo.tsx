@@ -4,29 +4,32 @@ import { useEffect, useRef } from "react";
 import { Die3D } from "@/components/three/Dice3D";
 import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
+import { canBet, crowdHint, endFlow, flowStep, lockLabel, lockWager, money, netOf, newFlow, notSeatedBar, roundStatus, signed, useSharedTable, type SharedSeat, type SharedView, type SyncInfo } from "./useSharedTable";
 
 /** Seated at the round table; the dice cage sits in the centre of the layout. */
 export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.5, 0.75], target: [0, 1.0, 0] };
 
 type BetType = "big" | "small" | "anyTriple" | "specificTriple" | "number";
-interface Choice {
+interface Slip {
   type: BetType;
   number?: number;
+  amount: number;
 }
-interface RollResponse {
-  dice: number[];
-  mult: number;
-  payout: number;
-  won: boolean;
-  error?: string;
+interface SView extends SharedView {
+  outcome: { dice: number[] } | null;
 }
 interface View {
   dice: number[];
   rolling: boolean;
 }
+interface Ui {
+  slip: Slip[];
+  type: BetType;
+  face: number;
+}
 
-const money = (n: number) => `$${n.toLocaleString()}`;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The dice tumble, settle, and then the result is read out. */
+const ROLL_MS = 1900;
 
 // Same bets, labels and odds as the 2D page.
 const BASE_BETS: { type: "big" | "small" | "anyTriple"; label: string; odds: string }[] = [
@@ -35,112 +38,142 @@ const BASE_BETS: { type: "big" | "small" | "anyTriple"; label: string; odds: str
   { type: "anyTriple", label: "Any Triple", odds: "30:1" },
 ];
 
-function choiceLabel(c: Choice) {
-  if (c.type === "number") return `Number ${c.number}`;
-  if (c.type === "specificTriple") return `Triple ${c.number}s`;
-  return BASE_BETS.find((b) => b.type === c.type)?.label ?? c.type;
+function betLabel(b: { type: BetType; number?: number }) {
+  if (b.type === "number") return `Number ${b.number}`;
+  if (b.type === "specificTriple") return `Triple ${b.number}s`;
+  return BASE_BETS.find((x) => x.type === b.type)?.label ?? b.type;
 }
 
-function barFor(c: Choice, last: number[] | null): GameBar {
-  const faceBet = c.type === "number" || c.type === "specificTriple";
-  const note = c.type === "number" ? " (1:1 per matching die)" : c.type === "specificTriple" ? " (181:1)" : "";
-  const lastLine = last ? `Dice ${last.join(" ")} = ${last.reduce((a, b) => a + b, 0)} · ` : "";
+function slipLine(slip: Slip[]) {
+  const merged = new Map<string, number>();
+  for (const b of slip) merged.set(betLabel(b), (merged.get(betLabel(b)) ?? 0) + b.amount);
+  return [...merged].map(([k, a]) => `${k} ${money(a)}`).join(" · ");
+}
+
+const wagerOf = (s: SharedSeat | null | undefined): Slip[] => (s?.wager as { bets: Slip[] } | null)?.bets ?? [];
+
+function barFor(ui: Ui, v: SView | null, info: SyncInfo<SView>, rolling: boolean): GameBar {
+  if (!v) return { hint: "Joining the table…" };
+  const me = v.you === null ? null : v.seats[v.you];
+  if (!me || !info.joined) return notSeatedBar();
+  const open = canBet(v, me);
+  const faceBet = ui.type === "number" || ui.type === "specificTriple";
+  const total = ui.slip.reduce((s, b) => s + b.amount, 0);
+  const dice = v.outcome?.dice;
+  const status = roundStatus(v, info.now, me, {
+    open: ui.slip.length ? `Slip: ${slipLine(ui.slip)} (total ${money(total)})` : `Betting: ${betLabel({ type: ui.type, number: ui.face })} · place bets, then lock them in`,
+    locked: `Your bets: ${slipLine(wagerOf(me))}`,
+    result: rolling || !dice ? "Rolling…" : `Dice ${dice.join(" ")} = ${dice.reduce((a, b) => a + b, 0)}${me.locked ? ` · you ${signed(netOf(me))}` : ""}`,
+  });
   return {
     bet: true,
-    status: `${lastLine}Betting: ${choiceLabel(c)}${note}`,
+    betLocked: false,
+    status,
     choices: [
       {
         id: "type",
         label: "Bet on",
         items: [
-          ...BASE_BETS.map((b) => ({ id: b.type, label: `${b.label} ${b.odds}`, active: c.type === b.type })),
-          { id: "number", label: "Number", active: c.type === "number" },
-          { id: "specificTriple", label: "Triple 181:1", active: c.type === "specificTriple" },
+          ...BASE_BETS.map((b) => ({ id: b.type, label: `${b.label} ${b.odds}`, active: ui.type === b.type })),
+          { id: "number", label: "Number", active: ui.type === "number" },
+          { id: "specificTriple", label: "Triple 181:1", active: ui.type === "specificTriple" },
         ],
       },
     ],
-    picker: faceBet ? { id: "face", label: c.type === "number" ? "Which number" : "Which triple", count: 6, first: 1, cols: 6, selected: [c.number ?? 1] } : undefined,
-    buttons: [{ id: "roll", label: "Roll", primary: true }],
-    hint: "Left/Right choose the bet",
+    picker: faceBet ? { id: "face", label: ui.type === "number" ? "Which number (1:1 per matching die)" : "Which triple", count: 6, first: 1, cols: 6, selected: [ui.face] } : undefined,
+    buttons: [
+      { id: "place", label: "Place bet", disabled: !open },
+      { id: "roll", label: me.locked ? "Bets locked" : lockLabel(v, "Roll"), primary: true, disabled: ui.slip.length === 0 || !open },
+      { id: "undo", label: "Undo", disabled: ui.slip.length === 0 || !open },
+      { id: "clear", label: "Clear", tone: "danger", disabled: ui.slip.length === 0 || !open },
+    ],
+    hint: crowdHint(v),
   };
 }
 
 export function Controller() {
   const g = useGameController("sicbo");
-  const choice = useRef<Choice>({ type: "big" });
-  const last = useRef<number[] | null>(null);
-  const alive = useRef(true);
-
+  const fl = useRef(newFlow<SView>());
+  const ui = useRef<Ui>({ slip: [], type: "big", face: 1 });
   useEffect(() => {
-    alive.current = true;
-    g.setBar(barFor(choice.current, null));
-    g.setView({ dice: [1, 3, 5], rolling: false } satisfies View);
-    return () => {
-      alive.current = false;
-    };
-  }, [g]);
+    const f = fl.current;
+    f.alive = true;
+    return () => endFlow(f);
+  }, []);
 
-  const publish = () => g.update(barFor(choice.current, last.current));
-
-  async function roll() {
-    if (!g.user()) {
-      g.message("info", "Log in to place a bet");
+  const table = useSharedTable<SView>("sicbo", camera, (view, info) => {
+    const f = fl.current;
+    if (!view) {
+      g.setBar(barFor(ui.current, null, info, false));
       return;
     }
-    const bet = Math.floor(g.bet());
-    if (bet > g.balance()) {
-      g.message("lose", "Not enough balance for that bet");
-      return;
-    }
-    const c = choice.current;
-    const body: Record<string, unknown> = { bet, betType: c.type };
-    if (c.number !== undefined && (c.type === "number" || c.type === "specificTriple")) body.number = c.number;
-    const shown = last.current ?? [1, 3, 5];
-    g.setBusy(true);
+    flowStep(f, view, info, {
+      animMs: ROLL_MS,
+      start(v) {
+        g.clearMessage();
+        g.setView({ dice: v.outcome?.dice ?? [1, 3, 5], rolling: true } satisfies View);
+      },
+      land(v, mine) {
+        g.setView({ dice: v.outcome?.dice ?? [1, 3, 5], rolling: false } satisfies View);
+        if (!mine) return;
+        const net = netOf(mine);
+        g.message(net >= 0 ? "win" : "lose", net >= 0 ? `Dice ${v.outcome?.dice.join(" ")} — ${signed(net)}` : `No match — ${signed(net)}`);
+        g.toast(net >= 0 ? "win" : "lose", signed(net));
+        if ((mine.payout ?? 0) >= mine.stake * 20) g.celebrate();
+        g.refresh();
+      },
+      rest(v) {
+        g.setView({ dice: v.outcome?.dice ?? [1, 3, 5], rolling: false } satisfies View);
+      },
+      next: () => g.refresh(),
+    });
+    g.update(barFor(ui.current, view, info, f.timer !== null));
+  });
+
+  const publish = () => {
+    const v = table.view();
+    g.update(barFor(ui.current, v, { joined: table.joined(), now: table.now(), fresh: false, prev: v }, fl.current.timer !== null));
+  };
+
+  function place() {
+    const amount = Math.floor(g.bet());
+    if (amount < 1) return;
+    const u = ui.current;
+    const faceBet = u.type === "number" || u.type === "specificTriple";
+    u.slip = [...u.slip, { type: u.type, number: faceBet ? u.face : undefined, amount }];
     g.clearMessage();
-    g.setView({ dice: shown, rolling: true } satisfies View);
-    const res = await g.request<RollResponse>("POST", body);
-    if (!res.ok || !Array.isArray(res.data.dice)) {
-      const err = res.data.error || "Something went wrong";
-      g.toast("lose", err);
-      if (!alive.current) return;
-      g.setView({ dice: shown, rolling: false } satisfies View);
-      g.setBusy(false);
-      g.message("lose", err);
-      return;
-    }
-    const d = res.data;
-    if (alive.current) g.setView({ dice: d.dice, rolling: true } satisfies View);
-    await sleep(1400);
-    if (alive.current) g.setView({ dice: d.dice, rolling: false } satisfies View);
-    await sleep(500);
-    const net = d.payout - bet;
-    g.toast(net >= 0 ? "win" : "lose", `${net >= 0 ? "+" : "-"}${money(Math.abs(net))}`);
-    g.refresh();
-    if (!alive.current) return;
-    last.current = d.dice;
-    g.setBusy(false);
     publish();
-    if (net >= 0) {
-      g.message("win", `${choiceLabel(c)} hit! +${money(net)}`);
-      if (d.mult >= 30) g.celebrate();
-    } else {
-      g.message("lose", `No match — -${money(bet)}`);
-    }
+  }
+
+  async function lockIn() {
+    const slip = ui.current.slip;
+    if (slip.length === 0) return;
+    const ok = await lockWager(g, table, { bets: slip }, slip.reduce((s, b) => s + b.amount, 0));
+    if (ok) ui.current.slip = [];
+    publish();
   }
 
   useActionHandler((id) => {
     const [head, rest] = id.split(":");
-    if (head === "type") {
+    if (id === "join") void table.join();
+    else if (head === "type") {
       const type = rest as BetType;
-      const faceBet = type === "number" || type === "specificTriple";
-      choice.current = { type, number: faceBet ? choice.current.number ?? 1 : undefined };
-      publish();
+      if (type === ui.current.type && (type === "big" || type === "small" || type === "anyTriple")) place();
+      else {
+        ui.current.type = type;
+        publish();
+      }
     } else if (head === "face") {
-      const type = choice.current.type === "specificTriple" ? "specificTriple" : "number";
-      choice.current = { type, number: Number(rest) };
+      ui.current.face = Number(rest);
+      place();
+    } else if (id === "place") place();
+    else if (id === "undo") {
+      ui.current.slip = ui.current.slip.slice(0, -1);
       publish();
-    } else if (id === "roll") void roll();
+    } else if (id === "clear") {
+      ui.current.slip = [];
+      publish();
+    } else if (id === "roll") void lockIn();
   });
 
   return null;

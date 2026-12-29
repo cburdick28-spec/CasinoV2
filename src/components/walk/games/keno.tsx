@@ -5,120 +5,162 @@ import KenoScene3D from "@/components/three/KenoScene3D";
 import { KENO_MAX_NUMBER, KENO_MAX_PICKS, PAYTABLE } from "@/lib/games/keno";
 import { FONT_URL } from "../stations/common";
 import { useActionHandler, useGameController } from "./useGameController";
-import { useGameSession, useGameView, type GameBar, type Vec3 } from "./bridge";
+import { useGameView, type GameBar, type Vec3 } from "./bridge";
+import { canBet, crowdHint, endFlow, flowStep, lockLabel, lockWager, money, netOf, newFlow, notSeatedBar, roundStatus, signed, useSharedTable, type SharedView, type SyncInfo } from "./useSharedTable";
 
 /** Sat at the counter, looking at the tumbling cage; drawn balls roll out into a rail in front of it. */
 export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.5, 2.4], target: [0, 0.08, 0] };
 
-const money = (n: number) => `$${n.toLocaleString()}`;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** One ball every 220 ms, like the 2D page. */
+const BALL_MS = 220;
 
+interface KView extends SharedView {
+  outcome: { drawn: number[] } | null;
+}
 interface View {
   picks: number[];
   drawn: number[];
+  spinning: boolean;
+}
+interface Ui {
+  picks: number[];
 }
 
-function barFor(picks: number[], drawn: number[]): GameBar {
+const lockedPicks = (v: KView | null): number[] | null => {
+  const me = v && v.you !== null ? v.seats[v.you] : null;
+  return me?.locked ? ((me.wager as { picks: number[] } | null)?.picks ?? null) : null;
+};
+
+function barFor(ui: Ui, v: KView | null, info: SyncInfo<KView>, drawing: boolean, shown: number[]): GameBar {
+  if (!v) return { hint: "Joining the table…" };
+  const me = v.you === null ? null : v.seats[v.you];
+  if (!me || !info.joined) return notSeatedBar();
+  const open = canBet(v, me);
+  const picks = lockedPicks(v) ?? ui.picks;
   const table = PAYTABLE[picks.length] ?? [];
   const pays = table.map((m, hits) => (m > 0 ? `${hits} hit${hits === 1 ? "" : "s"}: ${m}x` : null)).filter(Boolean);
-  const drawnLine = drawn.length ? `Drawn: ${drawn.map((n) => (picks.includes(n) ? `[${n}]` : n)).join(" ")}` : "";
+  const drawnLine = shown.length ? `Drawn: ${shown.map((n) => (picks.includes(n) ? `[${n}]` : n)).join(" ")}` : "";
+  const hits = v.outcome ? picks.filter((n) => v.outcome!.drawn.includes(n)).length : 0;
+  const status = roundStatus(v, info.now, me, {
+    open: `${picks.length} / ${KENO_MAX_PICKS} picked · pick your numbers, then lock them in`,
+    locked: `${picks.length} numbers locked in for ${money((me.wager as { amount: number } | null)?.amount ?? 0)}`,
+    result: drawing || !v.outcome ? `${drawnLine || "Drawing…"}` : `${hits} hit${hits === 1 ? "" : "s"}${me.locked ? ` · you ${signed(netOf(me))}` : ""}  ·  ${drawnLine}`,
+  });
   return {
     bet: true,
-    betLocked: false,
-    status: [`${picks.length} / ${KENO_MAX_PICKS} picked`, drawnLine].filter(Boolean).join("  ·  "),
+    betLocked: !open,
+    status,
     buttons: [
-      { id: "play", label: "Play", primary: true, disabled: picks.length === 0 },
-      { id: "auto", label: "\u{1F3B2} Auto-pick 6" },
-      { id: "clear", label: "Clear", disabled: picks.length === 0 },
+      { id: "play", label: me.locked ? "Bet locked" : lockLabel(v, "Play"), primary: true, disabled: ui.picks.length === 0 || !open },
+      { id: "auto", label: "\u{1F3B2} Auto-pick 6", disabled: !open },
+      { id: "clear", label: "Clear", disabled: ui.picks.length === 0 || !open },
     ],
     picker: { id: "pick", label: `Pick up to ${KENO_MAX_PICKS} numbers from 1-${KENO_MAX_NUMBER}  ·  10 are drawn`, count: KENO_MAX_NUMBER, cols: 10, selected: picks },
-    hint: pays.length ? `${pays.join("  ·  ")}` : "Pick your numbers, then Play",
+    hint: `${crowdHint(v)}${pays.length ? `  ·  ${pays.join("  ·  ")}` : ""}`,
   };
 }
 
 export function Controller() {
   const g = useGameController("keno");
-  const picks = useRef<number[]>([]);
-  const drawn = useRef<number[]>([]);
-  const alive = useRef(true);
+  const fl = useRef(newFlow<KView>());
+  const ui = useRef<Ui>({ picks: [] });
+  const shown = useRef<number[]>([]);
+  const balls = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stop = () => {
+    if (balls.current) clearInterval(balls.current);
+    balls.current = null;
+  };
+  useEffect(() => {
+    const f = fl.current;
+    f.alive = true;
+    return () => {
+      endFlow(f);
+      stop();
+    };
+  }, []);
+
+  const show = (v: KView | null, spinning: boolean) =>
+    g.setView({ picks: lockedPicks(v) ?? ui.current.picks, drawn: shown.current, spinning } satisfies View);
+
+  const table = useSharedTable<KView>("keno", camera, (view, info) => {
+    const f = fl.current;
+    if (!view) {
+      g.setBar(barFor(ui.current, null, info, false, []));
+      return;
+    }
+    flowStep(f, view, info, {
+      animMs: (v) => (v.outcome?.drawn.length ?? 10) * BALL_MS + 700,
+      start(v) {
+        g.clearMessage();
+        const all = v.outcome?.drawn ?? [];
+        shown.current = [];
+        stop();
+        show(v, true);
+        let i = 0;
+        balls.current = setInterval(() => {
+          i++;
+          shown.current = all.slice(0, i);
+          show(f.latest, i < all.length);
+          if (i >= all.length) stop();
+        }, BALL_MS);
+      },
+      land(v, mine) {
+        stop();
+        shown.current = v.outcome?.drawn ?? [];
+        show(v, false);
+        if (!mine || !v.outcome) return;
+        const picks = (mine.wager as { picks: number[]; amount: number }).picks;
+        const hits = picks.filter((n) => v.outcome!.drawn.includes(n)).length;
+        const net = netOf(mine);
+        g.message(hits === 0 ? "lose" : net >= 0 ? "win" : "info", hits === 0 ? `No matches — ${signed(net)}` : `${hits} hit${hits === 1 ? "" : "s"} — ${signed(net)}`);
+        g.toast(net >= 0 ? "win" : "lose", `${hits} hits — ${signed(net)}`);
+        if ((mine.payout ?? 0) >= mine.stake * 20) g.celebrate();
+        g.refresh();
+      },
+      rest(v) {
+        // Between rounds the balls from the last draw stay in the tray until the next draw.
+        shown.current = v.phase === "result" ? (v.outcome?.drawn ?? shown.current) : shown.current;
+        show(v, false);
+      },
+      next: () => g.refresh(),
+    });
+    g.update(barFor(ui.current, view, info, f.timer !== null, shown.current));
+  });
 
   const publish = () => {
-    g.setView({ picks: picks.current, drawn: drawn.current } satisfies View);
-    g.update(barFor(picks.current, drawn.current));
+    const v = table.view();
+    show(v, false);
+    g.update(barFor(ui.current, v, { joined: table.joined(), now: table.now(), fresh: false, prev: v }, fl.current.timer !== null, shown.current));
   };
 
-  useEffect(() => {
-    alive.current = true;
-    g.setBar(barFor([], []));
-    g.setView({ picks: [], drawn: [] } satisfies View);
-    return () => {
-      alive.current = false;
-    };
-  }, [g]);
-
   async function play() {
-    if (picks.current.length === 0) return;
-    if (!g.user()) {
-      g.message("info", "Log in to place a bet");
-      return;
-    }
-    const bet = g.bet();
-    if (bet > g.balance()) {
-      g.message("lose", "Not enough balance for that bet");
-      return;
-    }
-    g.setBusy(true);
-    g.clearMessage();
-    drawn.current = [];
+    const u = ui.current;
+    if (u.picks.length === 0) return;
+    const amount = Math.floor(g.bet());
+    await lockWager(g, table, { picks: u.picks, amount }, amount);
     publish();
-    const res = await g.request<{ drawn?: number[]; hits?: number; mult?: number; payout?: number; error?: string }>("POST", { bet, picks: picks.current });
-    if (!res.ok || !Array.isArray(res.data.drawn)) {
-      g.setBusy(false);
-      const err = res.data.error || "Something went wrong";
-      g.message("lose", err);
-      g.toast("lose", err);
-      return;
-    }
-    const { drawn: balls, hits = 0, mult = 0, payout = 0 } = res.data;
-    // Same cadence as the 2D page: one ball every 220 ms.
-    for (let i = 1; i <= balls.length; i++) {
-      await sleep(220);
-      if (!alive.current) return;
-      drawn.current = balls.slice(0, i);
-      publish();
-    }
-    await sleep(500); // let the last ball settle
-    if (!alive.current) return;
-    const net = payout - bet;
-    g.message(
-      hits === 0 ? "lose" : net >= 0 ? "win" : "info",
-      hits === 0 ? `No matches — -${money(bet)}` : `${hits} hit${hits === 1 ? "" : "s"} — ${net >= 0 ? "+" : "-"}${money(Math.abs(net))}`
-    );
-    g.toast(net >= 0 ? "win" : "lose", `${hits} hits — ${net >= 0 ? "+" : "-"}${money(Math.abs(net))}`);
-    if (mult >= 20) g.celebrate();
-    g.setBusy(false);
-    g.refresh();
   }
 
   useActionHandler((id) => {
-    if (id === "play") {
-      void play();
-    } else if (id === "auto") {
+    const v = table.view();
+    const me = v && v.you !== null ? v.seats[v.you] : null;
+    const frozen = !!me?.locked;
+    if (id === "join") void table.join();
+    else if (id === "play") void play();
+    else if (frozen) return;
+    else if (id === "auto") {
       const nums = new Set<number>();
       while (nums.size < 6) nums.add(1 + Math.floor(Math.random() * KENO_MAX_NUMBER));
-      picks.current = Array.from(nums).sort((a, b) => a - b);
-      drawn.current = [];
+      ui.current.picks = Array.from(nums).sort((a, b) => a - b);
       g.clearMessage();
       publish();
     } else if (id === "clear") {
-      picks.current = [];
-      drawn.current = [];
+      ui.current.picks = [];
       publish();
     } else if (id.startsWith("pick:")) {
       const n = Number(id.slice(5));
-      const p = picks.current;
-      picks.current = p.includes(n) ? p.filter((x) => x !== n) : p.length < KENO_MAX_PICKS ? [...p, n] : p;
-      drawn.current = [];
+      const p = ui.current.picks;
+      ui.current.picks = p.includes(n) ? p.filter((x) => x !== n) : p.length < KENO_MAX_PICKS ? [...p, n] : p;
       g.clearMessage();
       publish();
     }
@@ -135,15 +177,14 @@ const TRAY_TOP = 0.935; // raised on a low riser so the drawn balls sit above th
 /** The gold cage on the stand's forks (axle and crank included) with the drawn balls rolling onto a tray on the platform. */
 export function Stage() {
   const view = useGameView<View>();
-  const busy = useGameSession((s) => s.busy);
-  if (!view) return null;
+    if (!view) return null;
   return (
     <group>
       <group position={[0, 0.2, 0]}>
         <KenoScene3D
           drawn={view.drawn}
           picks={view.picks}
-          spinning={busy}
+          spinning={view.spinning}
           font={FONT_URL}
           spacing={0.076}
           trayX={TRAY_X}

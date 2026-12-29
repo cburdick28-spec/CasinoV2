@@ -5,7 +5,8 @@ import { useUser } from "@/lib/UserContext";
 import { getWalkState, patchWalkState } from "../state";
 import { isValidPosition, nearestValidPosition } from "../collision";
 import { stationBySlug } from "../world";
-import { getSession, patchSession } from "./bridge";
+import { getSession, patchSession, type GameBar } from "./bridge";
+import type { useGameController } from "./useGameController";
 import { aimCamera, preferredSeat, seatCamera, seatWorld, type TableCam } from "./tableSeats";
 
 /**
@@ -21,7 +22,7 @@ export interface SharedSeat {
   wager: unknown;
   payout: number | null;
   cash: number | null;
-  held: boolean;
+  held: unknown;
 }
 
 export interface SharedView {
@@ -228,4 +229,129 @@ export function tableLine(v: SharedView): string {
   const names = otherNames(v);
   if (names.length === 0) return "Just you at the table. Other players can sit down any time.";
   return names.length <= 3 ? `At the table with ${names.join(", ")}` : `${names.length} other players at the table`;
+}
+
+/* ------------------------------ one result per round ------------------------------ */
+
+/**
+ * Every round-based game does the same dance with the table's result: play the animation once when it arrives, announce my
+ * own result once the animation has landed, and otherwise just show the table as it stands. Keep one `Flow` per Controller
+ * (in a ref) and call `flowStep` from the table's `sync`.
+ */
+export interface Flow<V extends SharedView> {
+  primed: boolean;
+  animated: number;
+  announced: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  alive: boolean;
+  latest: V | null;
+}
+
+export const newFlow = <V extends SharedView>(): Flow<V> => ({ primed: false, animated: -1, announced: -1, timer: null, alive: true, latest: null });
+
+export interface FlowConfig<V extends SharedView> {
+  /** How long the animation runs before the result is read out. */
+  animMs: number | ((view: V) => number);
+  /** The result just arrived: start the animation. */
+  start(view: V, info: SyncInfo<V>): void;
+  /** The animation is over (once per round). `mine` is my seat if I had a wager in this round and haven't been told yet. */
+  land(view: V, mine: SharedSeat | null): void;
+  /** Nothing is animating: show the table as it stands. */
+  rest(view: V): void;
+  /** A new betting window opened after a result. */
+  next?(view: V): void;
+  /** Does this seat get told the result? Default: it locked a wager this round. */
+  involved?(seat: SharedSeat): boolean;
+}
+
+export function flowStep<V extends SharedView>(f: Flow<V>, view: V | null, info: SyncInfo<V>, cfg: FlowConfig<V>) {
+  f.latest = view;
+  if (!view || !info.fresh) return;
+  const me = view.you === null ? null : view.seats[view.you];
+  if (!f.primed) {
+    // Joined in the middle of a round: show the result as it stands, don't replay it.
+    f.primed = true;
+    if (view.phase === "result") {
+      f.animated = view.round;
+      if (!me?.locked) f.announced = view.round;
+    }
+  }
+  if (view.phase === "result" && view.outcome && f.animated !== view.round) {
+    f.animated = view.round;
+    cfg.start(view, info);
+    if (f.timer) clearTimeout(f.timer);
+    const ms = typeof cfg.animMs === "function" ? cfg.animMs(view) : cfg.animMs;
+    f.timer = setTimeout(() => {
+      f.timer = null;
+      if (!f.alive) return;
+      const cur = f.latest ?? view;
+      const mine = cur.you !== null ? cur.seats[cur.you] : null;
+      const tell = !!mine && (cfg.involved ? cfg.involved(mine) : mine.locked) && f.announced !== view.round;
+      if (tell) f.announced = view.round;
+      cfg.land(cur, tell ? mine : null);
+    }, ms);
+  } else if (!f.timer) cfg.rest(view);
+  if (view.phase === "bet" && info.prev?.phase === "result") cfg.next?.(view);
+}
+
+/** Cancels a pending animation (call from the Controller's cleanup). */
+export function endFlow<V extends SharedView>(f: Flow<V>) {
+  f.alive = false;
+  if (f.timer) clearTimeout(f.timer);
+  f.timer = null;
+}
+
+export const money = (n: number) => `$${n.toLocaleString()}`;
+export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
+/** What a round paid me, net of what I put in. */
+export const netOf = (s: SharedSeat) => (s.payout ?? 0) - s.stake;
+
+/* ------------------------------ bar pieces every shared game uses ------------------------------ */
+
+export const notSeatedBar = (): GameBar => ({
+  status: "You are not seated at this table",
+  buttons: [{ id: "join", label: "Take a seat", primary: true }],
+  hint: "Esc or W A S D to step away",
+});
+
+/** "Alice, Bob at the table · 2/3 locked in". */
+export function crowdHint(v: SharedView): string {
+  const seated = v.seats.filter(Boolean).length;
+  const locked = v.seats.filter((x) => x?.locked).length;
+  return `${tableLine(v)}${seated > 1 ? ` · ${locked}/${seated} locked in` : ""}`;
+}
+
+/** "Spin" when you are alone (it starts at once), "Lock bet" when others are seated. */
+export const lockLabel = (v: SharedView, solo: string) => (v.seats.filter(Boolean).length > 1 ? "Lock bet" : solo);
+
+/** Can this seat still put a wager down? */
+export const canBet = (v: SharedView, me: SharedSeat) => (v.phase === "idle" || v.phase === "bet") && !me.locked;
+
+/** The status line shared by every round game: what you have in, and when the table moves on. */
+export function roundStatus(v: SharedView, now: number, me: SharedSeat, t: { open: string; locked: string; result: string }): string {
+  const secs = secsUntil(v.deadline, now);
+  if (v.phase === "bet") return me.locked ? `${t.locked} · starts in ${secs}s` : `${t.open} · round closes in ${secs}s`;
+  if (v.phase === "result") return `${t.result} · next round in ${secs}s`;
+  return t.open;
+}
+
+type Ctl = ReturnType<typeof useGameController>;
+type Acting = { act: (action: string, body?: Record<string, unknown>) => Promise<{ ok: boolean; data: { error?: string } }> };
+
+/** Checks the player can afford it, locks the wager in on the table and reports problems on the bar. */
+export async function lockWager(g: Ctl, table: Acting, wager: unknown, need: number): Promise<boolean> {
+  if (!g.user()) {
+    g.message("info", "Log in to place a bet");
+    return false;
+  }
+  if (need > g.balance()) {
+    g.message("lose", "Not enough balance for that bet");
+    return false;
+  }
+  const res = await table.act("lock", { wager });
+  if (res.ok) {
+    g.clearMessage();
+    g.refresh();
+  } else g.message("lose", res.data.error || "Something went wrong");
+  return res.ok;
 }
