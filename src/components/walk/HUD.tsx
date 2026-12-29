@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { leaveFocus, useFocus } from "./inworld";
 import { isInWorldGame } from "./games";
+import { GAME_MODULES } from "./games/index";
 import GameBarView from "./GameBarView";
 import { GAMES } from "@/lib/gameList";
 import { useUser } from "@/lib/UserContext";
@@ -387,6 +388,7 @@ export default function HUD({
       {focus && isInWorldGame(focus) && (
         <>
           <GameBarView touch={touch} />
+          <GameOverlay slug={focus} />
           <button
             type="button"
             onClick={() => leaveFocus()}
@@ -490,4 +492,10 @@ export default function HUD({
       )}
     </div>
   );
+}
+
+/** The seated game's optional DOM overlay (the poker table's broadcast panel). */
+function GameOverlay({ slug }: { slug: string }) {
+  const O = GAME_MODULES[slug]?.Overlay;
+  return O ? <O /> : null;
 }

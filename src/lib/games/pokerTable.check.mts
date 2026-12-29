@@ -154,6 +154,23 @@ const chipsAt = (t: any) => t.seats.reduce((n: number, s: any) => n + (s ? s.sta
   check("chips balance", chipsAt(t) === 2000 - 0 || stacks(t).reduce((a: number, b: number) => a + (b ?? 0), 0) === 2000);
 }
 
+/* ------------------------------ folded hands are turned face-up ------------------------------ */
+{
+  const { t, ledger } = setup([{ uid: 1, seat: 0, chips: 1000 }, { uid: 2, seat: 1, chips: 1000 }, { uid: 3, seat: 2, chips: 1000 }]);
+  const rng = rngWith(null, 7);
+  advanceTo(t, rng, ledger, 100);
+  advanceTo(t, rng, ledger, P.START_MS + 10);
+  const folder = t.toAct;
+  const folderUid = t.seats[folder].uid;
+  const others = t.seats.map((s: any, i: number) => (s && i !== folder ? s.uid : null)).filter((u: any) => u !== null);
+  check("before folding nobody sees the other hands", others.every((u: number) => P.viewFor(t, u, NOW).seats[folder].cards.every((x: any) => x === null)));
+  check("the player to act folds", act(t, ledger, folderUid, "fold").ok && t.seats[folder].folded);
+  const seeFold = P.viewFor(t, others[0], NOW).seats[folder].cards;
+  check("a folded hand is face-up to the others", P.REVEAL_FOLDED && seeFold.length === 2 && seeFold.every((x: any) => x && x.rank && x.suit));
+  const live = t.seats.findIndex((s: any, i: number) => s && i !== folder && s.uid !== others[0]);
+  check("a hand still in play stays face-down", P.viewFor(t, others[0], NOW).seats[live].cards.every((x: any) => x === null));
+}
+
 /* ------------------------------ three all-in stacks: side pots ------------------------------ */
 {
   const { t, ledger } = setup([{ uid: 1, seat: 0, chips: 200 }, { uid: 2, seat: 1, chips: 400 }, { uid: 3, seat: 2, chips: 600 }]);
@@ -282,7 +299,7 @@ const chipsAt = (t: any) => t.seats.reduce((n: number, s: any) => n + (s ? s.sta
       // a view never shows someone else's face-down cards
       const v = P.viewFor(t, 1, NOW);
       v.seats.forEach((s: any, i: number) => {
-        if (s && i !== v.you && s.cards.some((x: any) => x) && !t.shown.includes(i)) bad = `step ${step}: leaked cards of seat ${i}`;
+        if (s && i !== v.you && s.cards.some((x: any) => x) && !t.shown.includes(i) && !(s.folded && P.REVEAL_FOLDED)) bad = `step ${step}: leaked cards of seat ${i}`;
       });
     }
     // everybody goes home: all chips come back

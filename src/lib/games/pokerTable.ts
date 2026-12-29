@@ -33,6 +33,8 @@ export const SHOWDOWN_MS = 7000;
 export const FOLD_WIN_MS = 3500;
 /** Two time-outs in a row and the player is stood up (their stack goes back to their balance). */
 export const MAX_TIMEOUTS = 2;
+/** Folded hands are turned face-up for everyone at the table (house rule for this casino; real poker keeps them hidden). */
+export const REVEAL_FOLDED = true;
 
 export type Stage = "preflop" | "flop" | "turn" | "river";
 export type Phase = "wait" | "hand" | "showdown";
@@ -540,7 +542,7 @@ export interface PSeatView {
   last: string | null;
   won: number | null;
   handName: string | null;
-  /** Hole cards as this viewer may see them: their own, turned-over ones, otherwise face-down (null). */
+  /** Hole cards as this viewer may see them: their own, turned-over or folded ones, otherwise face-down (null). */
   cards: (Card | null)[];
   button: boolean;
   turn: boolean;
@@ -587,7 +589,8 @@ export function viewFor(t: PokerState, uid: number, now: number): PokerView {
       if (!s) return null;
       let cards: (Card | null)[] = [];
       if (i === you) cards = s.cards;
-      else if (s.inHand && !s.folded) cards = t.shown.includes(i) ? s.cards : s.cards.map(() => null);
+      else if (s.inHand && s.folded) cards = REVEAL_FOLDED ? s.cards : [];
+      else if (s.inHand) cards = t.shown.includes(i) ? s.cards : s.cards.map(() => null);
       return {
         uid: s.uid,
         name: s.name,

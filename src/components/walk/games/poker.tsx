@@ -11,6 +11,10 @@ import { useActionHandler, useGameController } from "./useGameController";
 import { useGameView, type GameBar, type Vec3 } from "./bridge";
 import { money, notSeatedBar, secsUntil, signed, useSharedTable, type SyncInfo } from "./useSharedTable";
 import { seatAngle } from "./tableSeats";
+import PokerPanel from "./PokerPanel";
+
+/** The broadcast-style panel at the top of the screen: board, everyone's cards, stacks and bets. */
+export const Overlay = PokerPanel;
 
 /**
  * Texas Hold'em against the other people at the table (no dealer to beat). The rules and the chips live on the server
@@ -19,7 +23,7 @@ import { seatAngle } from "./tableSeats";
  */
 
 /** Seated at the player edge of the oval table: your hole cards in front, the board in the middle. */
-export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.55, 1.3], target: [0, 0.8, 0.15] };
+export const camera: { eye: Vec3; target: Vec3 } = { eye: [0, 1.55, 1.3], target: [0, 0.98, 0.15] };
 
 type Size = "min" | "half" | "pot" | "double";
 const SIZES: { id: Size; label: string; frac: number }[] = [
@@ -248,10 +252,11 @@ const FELT_Y = 0.877;
 const CARD_Y = FELT_Y + 0.002;
 const SLOT_Y = FELT_Y + 0.0012;
 /** Seats' hole cards sit on a ring around the table centre, their chips inside it and their name plates outside. */
-const HOLE_R = 0.5;
-const CHIP_R = 0.3;
-const LABEL_R = 0.8;
-const HOLE_SCALE = 0.235;
+const HOLE_R = 0.64;
+const CHIP_R = 0.36;
+const LABEL_R = 0.84;
+const HOLE_SCALE = 0.17;
+const HOLE_GAP = 0.09;
 /** The board lies across the middle, a little towards the empty side of the table. */
 const BOARD_Z = -0.14;
 const BOARD_STEP = 0.19;
@@ -313,7 +318,10 @@ function Seat({ i, s, hand, phase, mine }: { i: number; s: PSeatView; hand: numb
   else if (s.inHand && s.allIn) status = { text: "ALL-IN", color: COLORS.allin };
   else if (s.inHand && s.last) status = { text: s.last, color: COLORS.dim };
   else if (!s.inHand && phase !== "wait") status = { text: "waiting", color: COLORS.fold };
-  const lines = [{ text: `${who}  ${money(s.stack)}`, color: mine ? COLORS.gold : "#e8f1ec", size: 0.05 }];
+  const lines = [
+    { text: who, color: mine ? COLORS.gold : "#e8f1ec", size: 0.05 },
+    { text: money(s.stack), color: COLORS.dim, size: 0.042 },
+  ];
   if (status) lines.push({ text: status.text, color: status.color, size: 0.042 });
   // the two hole cards side by side along the table's edge, each turned to face its player
   const tx = cos;
@@ -321,7 +329,7 @@ function Seat({ i, s, hand, phase, mine }: { i: number; s: PSeatView; hand: numb
   return (
     <group>
       {s.cards.map((c, j) => {
-        const off = (j - (s.cards.length - 1) / 2) * 0.17;
+        const off = (j - (s.cards.length - 1) / 2) * HOLE_GAP;
         return <TableCard3D key={`${hand}-${i}-${j}-${c ? "u" : "d"}`} card={c} x={sin * HOLE_R + tx * off} y={CARD_Y + j * 0.002} z={cos * HOLE_R + tz * off} yaw={a} scale={HOLE_SCALE} delay={0.15 * i + 0.12 * j} />;
       })}
       <ChipStack amount={s.bet} x={sin * CHIP_R} z={cos * CHIP_R} />

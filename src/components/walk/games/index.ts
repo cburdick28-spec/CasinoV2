@@ -27,6 +27,8 @@ export interface GameModule {
   Controller: ComponentType;
   /** R3F scene content in the station's local space, mounted while seated (reads useGameView). */
   Stage?: ComponentType;
+  /** Optional DOM overlay on top of the 3D view while seated (e.g. the poker broadcast panel). Reads useGameView; clicks pass through it. */
+  Overlay?: ComponentType;
 }
 
 export const GAME_MODULES: Record<string, GameModule> = {
