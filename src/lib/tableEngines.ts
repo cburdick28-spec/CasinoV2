@@ -1,4 +1,5 @@
 import * as R from "./games/roundTable";
+import * as PK from "./games/pokerTable";
 import { ROUND_PLUGINS } from "./games/rounds";
 
 /**
@@ -76,6 +77,49 @@ export function roundEngine(slug: string, rng: R.Rng): TableEngine<R.RoundState>
   };
 }
 
+/** Texas Hold'em: players buy chips onto the table, play each other, and cash the stack back out when they stand. */
+export function pokerEngine(rng: R.Rng): TableEngine<PK.PokerState> {
+  return {
+    slug: "poker",
+    name: "\u2660\uFE0F Poker",
+    actions: ["join", "leave", "buyin", ...PK.KINDS],
+    init: PK.newTable,
+    valid: (s) => {
+      const t = s as PK.PokerState;
+      return !!t && Array.isArray(t.seats) && t.seats.length === PK.SEATS && Array.isArray(t.board) && typeof t.phase === "string";
+    },
+    tick: (s, now) => PK.tick(s, rng, now),
+    act(s, who, action, body, now) {
+      if (action === "join") {
+        const r = PK.join(s, who.id, who.name, Number.isFinite(Number(body.seat)) ? Number(body.seat) : 2, now);
+        return r.ok ? { ok: true, money: R.noMoney() } : { ok: false, error: r.error, status: 409 };
+      }
+      if (action === "leave") return { ok: true, money: PK.leave(s, who.id, now) };
+      if (action === "buyin") {
+        const amount = Math.floor(Number(body.amount));
+        if (!Number.isFinite(amount) || amount < 1) return { ok: false, error: "Invalid buy-in" };
+        if (!who.dev && who.money < amount) return { ok: false, error: "Not enough chips", status: 402 };
+        const r = PK.buyin(s, who.id, amount);
+        return r.ok ? { ok: true, money: r.money } : { ok: false, error: r.error };
+      }
+      if ((PK.KINDS as string[]).includes(action)) {
+        const r = PK.act(s, who.id, action as PK.Kind, Number(body.amount), now);
+        return r.ok ? { ok: true, money: r.money } : { ok: false, error: r.error };
+      }
+      return { ok: false, error: "Unknown action" };
+    },
+    view: (s, uid, now) => PK.viewFor(s, uid, now),
+    touch(s, uid, now) {
+      const seat = s.seats.find((x) => x && !x.leaving && x.uid === uid);
+      if (!seat) return null;
+      const before = seat.seenAt;
+      seat.seenAt = now;
+      return before;
+    },
+  };
+}
+
 export function engineFor(slug: string, rng: R.Rng): TableEngine<any> | null { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (slug === "poker") return pokerEngine(rng);
   return roundEngine(slug, rng);
 }
