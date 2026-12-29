@@ -25,10 +25,15 @@ export interface SharedSeat {
   held: unknown;
 }
 
-export interface SharedView {
-  game: string;
+/** The few fields the hook itself needs from any table's view (poker has its own phases and seats). */
+export interface TableViewBase {
   now: number;
   you: number | null;
+  phase: string;
+}
+
+export interface SharedView extends TableViewBase {
+  game: string;
   phase: "idle" | "bet" | "run" | "result";
   deadline: number | null;
   round: number;
@@ -55,7 +60,7 @@ const POLL_MS = 700;
 const POLL_LIVE_MS = 200;
 const TICK_MS = 250;
 
-export function useSharedTable<V extends SharedView>(slug: string, camera: TableCam, sync: (view: V | null, info: SyncInfo<V>) => void) {
+export function useSharedTable<V extends TableViewBase>(slug: string, camera: TableCam, sync: (view: V | null, info: SyncInfo<V>) => void) {
   const { user } = useUser();
   const userId = user?.id ?? null;
   const syncRef = useRef(sync);

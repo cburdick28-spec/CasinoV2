@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // Proof script for pokerTable.ts. Run from the repo root:
 //   node --experimental-strip-types src/lib/games/pokerTable.check.mts
 import { register } from "node:module";
@@ -240,7 +240,7 @@ const chipsAt = (t: any) => t.seats.reduce((n: number, s: any) => n + (s ? s.sta
     const ledger = { in: 0, out: 0 };
     let hands = 0, shows = 0, sidePots = 0;
     let bad = "";
-    const pick = <X>(a: X[]) => a[Math.floor(rng.float() * a.length)];
+    const pick = <X,>(a: X[]) => a[Math.floor(rng.float() * a.length)];
     for (let step = 0; step < 6000 && !bad; step++) {
       NOW += pick([0, 50, 500, 2000, 9000, 26000]);
       for (const s of t.seats) if (s && rng.float() < 0.97) s.seenAt = NOW; // the odd player goes quiet and goes stale
