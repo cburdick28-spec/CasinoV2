@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useUser } from "@/lib/UserContext";
 import AuthForm from "@/components/AuthForm";
-import { GAMES } from "@/lib/gameList";
+import { LISTED_GAMES } from "@/lib/gameList";
 import Money from "@/components/Money";
 import { markFloorFullscreen } from "@/lib/floorFullscreen";
 
@@ -68,7 +68,7 @@ export default function Home() {
       <div>
         <h2 className="text-lg font-bold mb-3">Pick a game</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {GAMES.map((g) => (
+          {LISTED_GAMES.map((g) => (
             <Link
               key={g.slug}
               href={`/games/${g.slug}`}

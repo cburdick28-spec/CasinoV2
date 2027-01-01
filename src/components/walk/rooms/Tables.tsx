@@ -16,7 +16,8 @@ const H = R.height;
 const WALL_LANTERNS = [
   ...[-12.5, -19.5, -24, -31.5].map((z) => ({ x: -15.8, y: 3.4, z, ry: Math.PI / 2, c: "#ffb347" })),
   ...[-12.5, -19.5, -24, -31.5].map((z) => ({ x: 15.8, y: 3.4, z, ry: -Math.PI / 2, c: "#ffb347" })),
-  ...[-5.5, 5.5, -11.5, 11.5].map((x) => ({ x, y: 3.5, z: -33.8, ry: 0, c: "#ffb347" })),
+  // the north wall now has a door at x = 0 (to the Multiplayer room); lanterns sit either side of the signs
+  ...[-3.9, 3.9, -11.5, 11.5].map((x) => ({ x, y: 3.5, z: -33.8, ry: 0, c: "#ffb347" })),
 ];
 
 function Pendants() {
@@ -117,7 +118,8 @@ export default function Tables() {
       <Confetti bounds={R.bounds} count={45} colors={CONF} seed={5} />
       <Ropes spots={BACK_ROPES} rope="#8a1f2c" />
       {/* back wall showpiece */}
-      <SignBoard position={[0, 3.7, -33.78]} ry={0} w={9} h={1.4} text="CARDS, DICE AND THE WHEEL" color="#ffd166" border="#37e8a0" k={1.2} />
+      <SignBoard position={[-6.2, 3.7, -33.78]} ry={0} w={3.0} h={1.2} text="CARDS & DICE" color="#ffd166" border="#37e8a0" k={1.2} />
+      <SignBoard position={[6.2, 3.7, -33.78]} ry={0} w={3.0} h={1.2} text="THE WHEEL" color="#ffd166" border="#37e8a0" k={1.2} />
       <Frame position={[-8.8, 3.5, -33.8]} ry={0} w={1.8} h={2.25} texture={art("cards")} />
       <Frame position={[8.8, 3.5, -33.8]} ry={0} w={1.8} h={2.25} texture={art("dice")} />
       <Frame position={[-13.8, 3.5, -33.8]} ry={0} w={1.6} h={2.0} texture={art("wheel")} />
@@ -128,7 +130,9 @@ export default function Tables() {
       <Frame position={[-15.8, 3.3, -28.0]} ry={Math.PI / 2} w={1.6} h={2.0} texture={art("seven")} />
       <Frame position={[15.8, 3.3, -28.0]} ry={-Math.PI / 2} w={1.6} h={2.0} texture={art("rocket")} />
       {/* velvet showcase cabinet lights along the back wall */}
-      <Glow position={[0, 0.05, -33.55]} size={[30, 0.04, 0.06]} color="#37e8a0" k={1.4} />
+      {/* (split in two so it does not run across the doorway to the Multiplayer room) */}
+      <Glow position={[-9.35, 0.05, -33.55]} size={[13.1, 0.04, 0.06]} color="#37e8a0" k={1.4} />
+      <Glow position={[9.35, 0.05, -33.55]} size={[13.1, 0.04, 0.06]} color="#37e8a0" k={1.4} />
     </>
   );
 }

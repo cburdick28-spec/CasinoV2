@@ -1,5 +1,6 @@
 import * as R from "./games/roundTable";
 import * as PK from "./games/pokerTable";
+import * as TR from "./games/tripoleyTable";
 import { ROUND_PLUGINS } from "./games/rounds";
 
 /**
@@ -119,7 +120,55 @@ export function pokerEngine(rng: R.Rng): TableEngine<PK.PokerState> {
   };
 }
 
+/**
+ * Tripoley: up to five people, bots fill the empty seats. Same shape as poker (buy chips onto the table, cash the stack back
+ * out when you stand), with the game's own actions (swap/keep, pick, bet, lead) handled by the engine.
+ */
+export function tripoleyEngine(rng: R.Rng): TableEngine<TR.TripoleyState> {
+  const GAME_ACTIONS = TR.ACTIONS.filter((a) => a !== "join" && a !== "leave" && a !== "buyin") as string[];
+  return {
+    slug: "tripoley",
+    name: "\u{1F0CF} Tripoley",
+    actions: [...TR.ACTIONS],
+    init: TR.newTable,
+    valid: (s) => {
+      const t = s as TR.TripoleyState;
+      return !!t && Array.isArray(t.seats) && t.seats.length === TR.SEATS && !!t.board && typeof t.board === "object" && typeof t.phase === "string" && Array.isArray(t.order) && Array.isArray(t.spare) && Array.isArray(t.history);
+    },
+    tick: (s, now) => TR.tick(s, rng, now),
+    act(s, who, action, body, now) {
+      if (action === "join") {
+        const r = TR.join(s, who.id, who.name, Number.isFinite(Number(body.seat)) ? Number(body.seat) : 2, now);
+        return r.ok ? { ok: true, money: R.noMoney() } : { ok: false, error: r.error, status: 409 };
+      }
+      if (action === "leave") return { ok: true, money: TR.leave(s, who.id, now) };
+      if (action === "buyin") {
+        const amount = Math.floor(Number(body.amount));
+        if (!Number.isFinite(amount) || amount < 1) return { ok: false, error: "Invalid buy-in" };
+        if (!who.dev && who.money < amount) return { ok: false, error: "Not enough chips", status: 402 };
+        const r = TR.buyin(s, who.id, amount);
+        return r.ok ? { ok: true, money: r.money } : { ok: false, error: r.error };
+      }
+      if (GAME_ACTIONS.includes(action)) {
+        const r = TR.act(s, who.id, action as TR.ActionName, body, now);
+        return r.ok ? { ok: true, money: r.money } : { ok: false, error: r.error };
+      }
+      return { ok: false, error: "Unknown action" };
+    },
+    view: (s, uid, now) => TR.viewFor(s, uid, now),
+    touch(s, uid, now) {
+      // bots and seats that are already standing up never count as "here"
+      const seat = s.seats.find((x) => x && !x.bot && !x.leaving && x.uid === uid);
+      if (!seat) return null;
+      const before = seat.seenAt;
+      seat.seenAt = now;
+      return before;
+    },
+  };
+}
+
 export function engineFor(slug: string, rng: R.Rng): TableEngine<any> | null { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (slug === "poker") return pokerEngine(rng);
+  if (slug === "tripoley") return tripoleyEngine(rng);
   return roundEngine(slug, rng);
 }

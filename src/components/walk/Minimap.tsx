@@ -7,7 +7,11 @@ import { DOORS, ROOM_ORDER, ROOMS, STATIONS, WARDROBES, WARDROBE_SLUG, WORLD_BOU
 
 const SPAN_X = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
 const SPAN_Z = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+/** The building is about as tall as it is wide now (the Multiplayer salon is north of the Table Room). */
 const ASPECT = SPAN_Z / SPAN_X + 0.08;
+/** Room the big map's frame, footer line and breathing space take up around the canvas. */
+const BIG_CHROME_H = 96;
+const BIG_CHROME_W = 48;
 const GOLD = "#ffd54a";
 
 function subscribeResize(cb: () => void) {
@@ -53,11 +57,27 @@ function drawMap(canvas: HTMLCanvasElement, w: number, h: number, large: boolean
     ctx.strokeRect(px(b.minX), pz(b.minZ), (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
     ctx.globalAlpha = 1;
     if (large) {
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
+      ctx.font = "600 11px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(r.name.toUpperCase(), px((b.minX + b.maxX) / 2), pz(b.maxZ) - 12);
+      const name = r.name.toUpperCase();
+      const cx = px((b.minX + b.maxX) / 2);
+      const half = ctx.measureText(name).width / 2 + 4;
+      // put the name on the north edge, the middle or the south edge, whichever row has the fewest station icons in the way
+      let bestY = pz(b.minZ) + 12;
+      let bestHits = Infinity;
+      for (const y of [pz(b.minZ) + 12, (pz(b.minZ) + pz(b.maxZ)) / 2, pz(b.maxZ) - 12]) {
+        let hits = 0;
+        for (const st of STATIONS) if (Math.abs(px(st.position[0]) - cx) < half + 12 && Math.abs(pz(st.position[1]) - y) < 19) hits++;
+        for (const w of WARDROBES) if (Math.abs(px(w.position[0]) - cx) < half + 12 && Math.abs(pz(w.position[1]) - y) < 19) hits++;
+        if (hits < bestHits) {
+          bestHits = hits;
+          bestY = y;
+        }
+        if (hits === 0) break;
+      }
+      ctx.fillText(name, cx, bestY);
     }
   }
 
@@ -197,9 +217,27 @@ export default function Minimap() {
     () => window.innerWidth,
     () => 1200
   );
-  const smallW = vw < 640 ? 128 : 180;
-  const largeW = Math.min(vw - 32, 760);
+  const vh = useSyncExternalStore(
+    subscribeResize,
+    () => window.innerHeight,
+    () => 800
+  );
+  const smallW = vw < 640 ? 120 : 168;
+  // size the big map to the space it actually has (the floor view can be much shorter than the window)
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const availW = box ? box.w - BIG_CHROME_W : vw - 32;
+  const availH = box ? box.h - BIG_CHROME_H : vh - 260;
+  const largeW = Math.max(240, Math.min(availW, 760, availH / ASPECT));
   const room = useWalkState((s) => s.room);
+
+  useEffect(() => {
+    const el = overlayRef.current;
+    if (!open || !el) return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -240,6 +278,7 @@ export default function Minimap() {
 
       {open && (
         <div
+          ref={overlayRef}
           className="absolute inset-0 z-40 flex items-center justify-center"
           style={{ pointerEvents: "auto", background: "rgba(10,5,14,0.55)", backdropFilter: "blur(3px)" }}
           onClick={() => setOpen(false)}

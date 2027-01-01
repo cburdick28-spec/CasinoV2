@@ -7,6 +7,7 @@ import { StationFrame, StationsClock } from "./stations/common";
 import { Crash, CoinFlip, HorseRacing, Limbo, Mines, Plinko } from "./stations/arcade";
 import { Keno, Slots, VideoPoker, Wheel } from "./stations/slots";
 import { Baccarat, Blackjack, Craps, HigherLower, Poker, Roulette, SicBo, War } from "./stations/tables";
+import { Tripoley } from "./stations/multiplayer";
 
 interface Entry {
   name: string;
@@ -34,6 +35,7 @@ const REGISTRY: Record<string, Entry> = {
   coinflip: { name: "Coin Flip", signY: 3.5, accent: C.gold, Model: CoinFlip },
   plinko: { name: "Plinko", signY: 3.75, accent: C.pink, Model: Plinko },
   "horse-racing": { name: "Horse Racing", signY: 2.7, accent: C.lime, Model: HorseRacing },
+  tripoley: { name: "Tripoley", signY: 3.25, accent: C.orange, Model: Tripoley },
 };
 
 export default function Stations() {

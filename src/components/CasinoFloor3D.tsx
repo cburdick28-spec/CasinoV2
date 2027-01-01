@@ -5,7 +5,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Text, Sparkles } from "@react-three/drei";
 import { useRouter } from "next/navigation";
 import * as THREE from "three";
-import { GAMES, type GameMeta } from "@/lib/gameList";
+import { LISTED_GAMES as GAMES, type GameMeta } from "@/lib/gameList";
 
 // Deterministic layout: lay the games out in a grid on the casino floor,
 // leaving an aisle down the middle and a little breathing room at the edges.

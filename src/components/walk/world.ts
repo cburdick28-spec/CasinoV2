@@ -16,9 +16,11 @@
  *                 +---------+
  */
 
+import { DECOR_PROPS } from "./decorProps";
+
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-export type RoomId = "lobby" | "tables" | "slots" | "arcade";
+export type RoomId = "lobby" | "tables" | "slots" | "arcade" | "multiplayer";
 
 export interface Room {
   id: RoomId;
@@ -101,14 +103,24 @@ export const ROOMS: Record<RoomId, Room> = {
     height: 5.5,
     theme: { floor: "#0f4a5c", wall: "#1d6f86", trim: "#7df9ff", accent: "#35e0c2", light: "#bff6ff", ambient: "#0a2230" },
   },
+  // North of the Table Room, through its north wall: a private salon with a single big table, for playing together.
+  multiplayer: {
+    id: "multiplayer",
+    name: "Multiplayer",
+    tagline: "Play together, win together",
+    bounds: { minX: -14, maxX: 14, minZ: -58, maxZ: -34 },
+    height: 6, // same as the Table Room, because its south wall is the Table Room's north wall
+    theme: { floor: "#4a1622", wall: "#7a2b3a", trim: "#e3b15c", accent: "#ff9d4d", light: "#ffcf94", ambient: "#2a1018" },
+  },
 };
 
-export const ROOM_ORDER: RoomId[] = ["lobby", "tables", "slots", "arcade"];
+export const ROOM_ORDER: RoomId[] = ["lobby", "tables", "slots", "arcade", "multiplayer"];
 
 export const DOORS: Door[] = [
   { id: "lobby-tables", between: ["lobby", "tables"], center: [0, -10], axis: "x", width: DOOR_WIDTH, height: DOOR_HEIGHT },
   { id: "lobby-slots", between: ["lobby", "slots"], center: [-12, 0], axis: "z", width: DOOR_WIDTH, height: DOOR_HEIGHT },
   { id: "lobby-arcade", between: ["lobby", "arcade"], center: [12, 0], axis: "z", width: DOOR_WIDTH, height: DOOR_HEIGHT },
+  { id: "tables-multiplayer", between: ["tables", "multiplayer"], center: [0, -34], axis: "x", width: DOOR_WIDTH, height: DOOR_HEIGHT },
 ];
 
 /** Where the player starts: south end of the lobby, looking north at the centrepiece. */
@@ -138,6 +150,9 @@ export const STATIONS: Station[] = [
   { slug: "coinflip", room: "arcade", position: [20, 5], yaw: Math.PI, interactRadius: 3.2, colliderRadius: 1.3 },
   { slug: "plinko", room: "arcade", position: [26, 5], yaw: Math.PI, interactRadius: 3.2, colliderRadius: 1.3 },
   { slug: "horse-racing", room: "arcade", position: [32, 5], yaw: Math.PI, interactRadius: 3.2, colliderRadius: 1.3 },
+
+  // Multiplayer room: one big round table in the middle (players sit on its south side, facing north)
+  { slug: "tripoley", room: "multiplayer", position: [0, -46], yaw: 0, interactRadius: 3.8, colliderRadius: 2.0 },
 ];
 
 /**
@@ -165,6 +180,8 @@ export const WARDROBES: Wardrobe[] = [
   { id: "wardrobe-slots", room: "slots", position: [-24, 8.7], yaw: Math.PI, interactRadius: 3.2 },
   // High Roller Arcade: far east wall, under the big sign, clear of the cabinet rows
   { id: "wardrobe-arcade", room: "arcade", position: [35.7, 0], yaw: -Math.PI / 2, interactRadius: 3.2 },
+  // Multiplayer salon: west wall, in the south-west corner's quiet stretch, clear of the table's rug and the entrance runner
+  { id: "wardrobe-multiplayer", room: "multiplayer", position: [-13.7, -52], yaw: Math.PI / 2, interactRadius: 3.2 },
 ];
 
 /**
@@ -192,6 +209,7 @@ export const WAKE_SPOT = { x: 3.6, z: 7.7, yaw: Math.PI };
 
 /** Large set pieces that block walking but are not games. Room builders put art here. */
 export const PROPS: Prop[] = [
+  ...DECOR_PROPS,
   { id: "lobby-centrepiece", room: "lobby", position: [0, -1], colliderRadius: 2.8 },
   { id: "lobby-pillar-nw", room: "lobby", position: [-8, -6], colliderRadius: 0.7 },
   { id: "lobby-pillar-ne", room: "lobby", position: [8, -6], colliderRadius: 0.7 },
@@ -218,6 +236,7 @@ const OWNED_SIDES: Record<RoomId, Side[]> = {
   tables: ["north", "west", "east", "south"], // south is shared with the lobby's north wall, handled below
   slots: ["north", "south", "west"],
   arcade: ["north", "south", "east"],
+  multiplayer: ["north", "west", "east"], // its south wall is the Table Room's north wall (door "tables-multiplayer" is cut there)
 };
 
 function sideSegments(room: Room, side: Side): { fixed: number; from: number; to: number; alongX: boolean } {

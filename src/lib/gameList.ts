@@ -4,6 +4,8 @@ export interface GameMeta {
   emoji: string;
   desc: string;
   tag?: string;
+  /** Only exists inside the 3D casino (no /games/<slug> page), so 2D listings should use LISTED_GAMES. */
+  walkOnly?: boolean;
 }
 
 export const GAMES: GameMeta[] = [
@@ -25,4 +27,8 @@ export const GAMES: GameMeta[] = [
   { slug: "sicbo", name: "Sic Bo", emoji: "\u{1F3B2}", desc: "Three dice — big, small, a number, or chase a triple." },
   { slug: "videopoker", name: "Video Poker", emoji: "\u{1F0CF}", desc: "Jacks or Better, 9/6 paytable. Hold your cards, draw the rest.", tag: "New" },
   { slug: "limbo", name: "Limbo", emoji: "\u{1F4C9}", desc: "Set a target multiplier and see if the roll clears it.", tag: "New" },
+  { slug: "tripoley", name: "Tripoley", emoji: "\u{1F0CF}", desc: "Pay cards, poker and Michigan in one deal. Progressive board, up to five at the table.", tag: "New", walkOnly: true },
 ];
+
+/** The games that have a 2D page at /games/<slug> (everything except the walk-only ones). */
+export const LISTED_GAMES: GameMeta[] = GAMES.filter((g) => !g.walkOnly);

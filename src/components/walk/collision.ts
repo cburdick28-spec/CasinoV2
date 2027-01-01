@@ -49,6 +49,18 @@ interface Push {
   nz: number;
 }
 
+function overlapsWall(x: number, z: number, radius: number): boolean {
+  const lim = (radius - 1e-7) * (radius - 1e-7); // a hair of tolerance so resting exactly against a wall does not count
+  for (const w of WALLS) {
+    const cx = x < w.minX ? w.minX : x > w.maxX ? w.maxX : x;
+    const cz = z < w.minZ ? w.minZ : z > w.maxZ ? w.maxZ : z;
+    const ddx = x - cx;
+    const ddz = z - cz;
+    if (ddx * ddx + ddz * ddz < lim) return true;
+  }
+  return false;
+}
+
 /** One resolution pass: push (p) out of every overlapping collider. */
 function resolve(p: Push, radius: number): boolean {
   let moved = false;
@@ -124,10 +136,21 @@ export function moveCircle(x: number, z: number, dx: number, dz: number, radius 
   const p: Push = { x, z, hit: false, nx: 0, nz: 0 };
 
   for (let i = 0; i < steps; i++) {
+    const px = p.x;
+    const pz = p.z;
     p.x += sx;
     p.z += sz;
     for (let pass = 0; pass < RESOLVE_PASSES; pass++) {
       if (!resolve(p, radius)) break;
+    }
+    // A furniture circle parked close to a wall leaves a pocket where pushing out of the circle pushes back into the wall.
+    // Walls always win: if the sub-step ended inside one, stay where the sub-step started (which was clear of it).
+    if (overlapsWall(p.x, p.z, radius) && !overlapsWall(px, pz, radius)) {
+      p.x = px;
+      p.z = pz;
+      p.hit = true;
+      p.nx -= sx;
+      p.nz -= sz;
     }
   }
 

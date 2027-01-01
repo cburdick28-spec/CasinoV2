@@ -7,6 +7,9 @@ import Lobby, { LOBBY_BRACKETS, LOBBY_LANTERNS } from "./rooms/Lobby";
 import Tables, { TABLES_BRACKETS, TABLES_LANTERNS } from "./rooms/Tables";
 import Slots, { SLOTS_BRACKETS, SLOTS_LANTERNS } from "./rooms/Slots";
 import Arcade, { ARCADE_BRACKETS, ARCADE_LANTERNS } from "./rooms/Arcade";
+import Multiplayer, { MULTIPLAYER_BRACKETS, MULTIPLAYER_LANTERNS } from "./rooms/Multiplayer";
+import { MultiplayerDecor } from "./rooms/MultiplayerDecor";
+import { ExtraAccessories } from "./rooms/ExtraAccessories";
 
 /**
  * Wall lanterns the room files hang right on top of a picture or a sign. Each one slides along its wall (the lantern and its
@@ -41,14 +44,14 @@ function slideLanterns(lanterns: LanternItem[], brackets: Item[]): { lanterns: L
   return { lanterns: outL, brackets: outB };
 }
 
-const SLID = slideLanterns([...DOOR_LANTERNS, ...LOBBY_LANTERNS, ...TABLES_LANTERNS, ...SLOTS_LANTERNS, ...ARCADE_LANTERNS], [...LOBBY_BRACKETS, ...TABLES_BRACKETS, ...SLOTS_BRACKETS, ...ARCADE_BRACKETS]);
+const SLID = slideLanterns([...DOOR_LANTERNS, ...LOBBY_LANTERNS, ...TABLES_LANTERNS, ...SLOTS_LANTERNS, ...ARCADE_LANTERNS, ...MULTIPLAYER_LANTERNS], [...LOBBY_BRACKETS, ...TABLES_BRACKETS, ...SLOTS_BRACKETS, ...ARCADE_BRACKETS, ...MULTIPLAYER_BRACKETS]);
 const ALL_LANTERNS = SLID.lanterns;
 const ALL_BRACKETS = SLID.brackets;
-const ALL_PLANTS = [...PLANTS.lobby, ...PLANTS.tables, ...PLANTS.slots, ...PLANTS.arcade];
+const ALL_PLANTS = [...PLANTS.lobby, ...PLANTS.tables, ...PLANTS.slots, ...PLANTS.arcade, ...PLANTS.multiplayer];
 
 /**
  * The whole building. Light budget (7 real lights, none cast shadows):
- *   1 hemisphere, 1 directional fill, lobby point, 2 table-room points, slots point, arcade point.
+ *   1 hemisphere, 1 directional fill, lobby point, 2 table-room points, slots point, arcade point, multiplayer point (inside rooms/Multiplayer).
  * Everything else that looks lit is emissive geometry plus additive halo billboards.
  * Plants, lanterns and crates are batched across all rooms so they cost a few draw calls in total.
  */
@@ -67,6 +70,9 @@ export default function Rooms() {
       <Tables />
       <Slots />
       <Arcade />
+      <Multiplayer />
+      <MultiplayerDecor />
+      <ExtraAccessories />
       <Plants spots={ALL_PLANTS} />
       <Crates spots={CRATES} />
       <Lanterns items={ALL_LANTERNS} halo={1.6} />

@@ -18,6 +18,7 @@ import * as mines from "./mines";
 import * as coinflip from "./coinflip";
 import * as plinko from "./plinko";
 import * as horseracing from "./horse-racing";
+import * as tripoley from "./tripoley";
 
 /** What every in-world game module exports. */
 export interface GameModule {
@@ -50,6 +51,7 @@ export const GAME_MODULES: Record<string, GameModule> = {
   "coinflip": coinflip,
   "plinko": plinko,
   "horse-racing": horseracing,
+  "tripoley": tripoley,
 };
 
 export const isInWorldGame = (slug: string | null | undefined): slug is string => !!slug && slug in GAME_MODULES;

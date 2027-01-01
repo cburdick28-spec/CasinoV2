@@ -206,6 +206,110 @@ export function feltBrass() {
   });
 }
 
+/** Multiplayer salon: plum carpet, brass lattice and card-suit pips in alternating diamonds. One tile = 4m. */
+export function salonCarpet() {
+  return tex("salon-carpet", 512, 512, (g, w, h) => {
+    g.fillStyle = "#4a1622";
+    g.fillRect(0, 0, w, h);
+    const grad = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7);
+    grad.addColorStop(0, "rgba(255,150,110,0.10)");
+    grad.addColorStop(1, "rgba(20,0,8,0.22)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+    speckle(g, w, h, 17, 9000, "#ff9a86", "#12030a", 0.1);
+    const suits = ["\u2660", "\u2665", "\u2666", "\u2663"];
+    wrap9(w, h, (dx, dy) => {
+      g.save();
+      g.translate(dx, dy);
+      g.strokeStyle = "rgba(227,177,92,0.75)";
+      g.lineWidth = 3;
+      for (let k = -4; k <= 6; k++) {
+        g.beginPath();
+        g.moveTo(0, 256 * k);
+        g.lineTo(512, 512 + 256 * k);
+        g.moveTo(0, 256 * k);
+        g.lineTo(512, 256 * k - 512);
+        g.stroke();
+      }
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      for (let a = 0; a <= 4; a++)
+        for (let b = 0; b <= 4; b++) {
+          const x = 128 * a;
+          const y = 128 * b;
+          if ((a + b) % 2 === 0) {
+            g.fillStyle = "#2c0b14";
+            diamond(g, x, y, 30, 30);
+            g.fill();
+            g.strokeStyle = "rgba(227,177,92,0.9)";
+            g.lineWidth = 2;
+            diamond(g, x, y, 30, 30);
+            g.stroke();
+            g.fillStyle = (a + b) % 4 === 0 ? "#e3b15c" : "#ff8f7a";
+            g.font = "bold 34px serif";
+            g.fillText(suits[(a + (b >> 1)) % 4], x, y + 2);
+          } else {
+            g.fillStyle = "rgba(227,177,92,0.85)";
+            star4(g, x, y, 9, 0.3);
+            g.fill();
+          }
+        }
+      g.restore();
+    });
+  });
+}
+
+/** Round rug for the middle of the Multiplayer room, transparent outside: brass rings, suits around a felt-green heart. */
+export function salonRug() {
+  return tex(
+    "salon-rug",
+    1024,
+    1024,
+    (g, w, h) => {
+      const cx = w / 2;
+      const cy = h / 2;
+      const ring = (r0: number, r1: number, c: string) => {
+        g.fillStyle = c;
+        g.beginPath();
+        g.arc(cx, cy, r1, 0, Math.PI * 2);
+        g.arc(cx, cy, r0, 0, Math.PI * 2, true);
+        g.fill("evenodd");
+      };
+      g.fillStyle = "#e3b15c";
+      g.beginPath();
+      g.arc(cx, cy, 500, 0, Math.PI * 2);
+      g.fill();
+      ring(0, 488, "#2a0a14");
+      ring(440, 470, "#7d2638");
+      ring(405, 425, "#e3b15c");
+      ring(0, 405, "#3b0f1c");
+      // scalloped border of little brass diamonds
+      g.fillStyle = "#e3b15c";
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2;
+        diamond(g, cx + Math.cos(a) * 455, cy + Math.sin(a) * 455, 9, 14);
+        g.fill();
+      }
+      // the four suits on the compass points
+      g.font = "bold 120px serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      const suits = ["\u2660", "\u2665", "\u2666", "\u2663"];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        g.fillStyle = i % 2 ? "#ff8f7a" : "#e3b15c";
+        g.fillText(suits[i], cx + Math.cos(a) * 335, cy + Math.sin(a) * 335 + 6);
+      }
+      ring(250, 262, "#e3b15c");
+      g.fillStyle = "#0f3a2a";
+      g.beginPath();
+      g.arc(cx, cy, 250, 0, Math.PI * 2);
+      g.fill();
+    },
+    { srgb: true }
+  );
+}
+
 /** Slots Hall: dark violet carpet with neon flecks. Returns the colour map and an emissive map. One tile = 3m. */
 export function neonCarpet() {
   const flecks = (key: string, emissive: boolean) =>
@@ -328,7 +432,7 @@ export function glossTiles() {
 
 /* ------------------------------------------------------------------ walls */
 
-export type WallKind = "lobby" | "tables" | "slots" | "arcade";
+export type WallKind = "lobby" | "tables" | "slots" | "arcade" | "multiplayer";
 
 /** Wainscot panel texture. One tile = 1.5m x 1.1m. */
 export function wainscot(kind: WallKind) {
@@ -414,6 +518,45 @@ export function wainscot(kind: WallKind) {
           g.arc(cx, cy, 4, 0, Math.PI * 2);
           g.fill();
         }
+    } else if (kind === "multiplayer") {
+      // deep burgundy raised panels with brass beading and a suit pip in each
+      g.fillStyle = "#4a1622";
+      g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 41, 3200, "#ff9a86", "#12030a", 0.07);
+      const suits = ["\u2660", "\u2665", "\u2666", "\u2663"];
+      const panel = (x: number, si: number) => {
+        const gr = g.createLinearGradient(0, 30, 0, h - 30);
+        gr.addColorStop(0, "#6a2334");
+        gr.addColorStop(1, "#54192a");
+        g.fillStyle = gr;
+        g.fillRect(x + 30, 30, w / 2 - 60, h - 60);
+        g.strokeStyle = "#1c060d";
+        g.lineWidth = 8;
+        g.strokeRect(x + 30, 30, w / 2 - 60, h - 60);
+        g.strokeStyle = "#e3b15c";
+        g.lineWidth = 4;
+        g.strokeRect(x + 42, 42, w / 2 - 84, h - 84);
+        g.strokeStyle = "rgba(255,220,150,0.45)";
+        g.lineWidth = 2;
+        g.strokeRect(x + 56, 56, w / 2 - 112, h - 112);
+        g.fillStyle = "#e3b15c";
+        g.font = "bold 74px serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(suits[si], x + w / 4, h / 2 + 4);
+        for (const [px, py] of [
+          [x + 54, 54],
+          [x + w / 2 - 54, 54],
+          [x + 54, h - 54],
+          [x + w / 2 - 54, h - 54],
+        ]) {
+          g.beginPath();
+          g.arc(px, py, 4.5, 0, Math.PI * 2);
+          g.fill();
+        }
+      };
+      panel(0, 0);
+      panel(w / 2, 1);
     } else {
       g.fillStyle = "#0f5a70";
       g.fillRect(0, 0, w, h);
@@ -509,6 +652,43 @@ export function wallpaper(kind: WallKind, base: string) {
           star4(g, x + dx, y + dy, 4 + r() * 8, 0.25);
           g.fill();
         });
+      }
+    } else if (kind === "multiplayer") {
+      // burgundy damask: soft brass fleurs on a diagonal lattice
+      g.strokeStyle = "rgba(227,177,92,0.22)";
+      g.lineWidth = 2;
+      wrap9(w, h, (dx, dy) => {
+        g.save();
+        g.translate(dx, dy);
+        diamond(g, w / 2, h / 2, w / 2, h / 2);
+        g.stroke();
+        g.restore();
+      });
+      g.fillStyle = "rgba(227,177,92,0.55)";
+      for (const [x, y] of [
+        [w / 2, h / 2],
+        [0, 0],
+        [w, 0],
+        [0, h],
+        [w, h],
+      ]) {
+        g.beginPath();
+        g.ellipse(x, y - 10, 5, 12, 0, 0, Math.PI * 2);
+        g.ellipse(x - 11, y + 2, 5, 11, 0.9, 0, Math.PI * 2);
+        g.ellipse(x + 11, y + 2, 5, 11, -0.9, 0, Math.PI * 2);
+        g.fill();
+        diamond(g, x, y + 16, 6, 8);
+        g.fill();
+      }
+      g.fillStyle = "rgba(20,0,8,0.18)";
+      for (const [x, y] of [
+        [w / 2, 0],
+        [w / 2, h],
+        [0, h / 2],
+        [w, h / 2],
+      ]) {
+        star4(g, x, y, 9, 0.35);
+        g.fill();
       }
     } else {
       g.strokeStyle = "rgba(125,249,255,0.22)";
@@ -677,7 +857,7 @@ export function floorShade() {
 
 /* ----------------------------------------------------------------- art */
 
-export type ArtKind = "sun" | "cards" | "dice" | "seven" | "crown" | "horse" | "rocket" | "wheel";
+export type ArtKind = "sun" | "cards" | "dice" | "seven" | "crown" | "horse" | "rocket" | "wheel" | "hearts" | "fan" | "chips";
 
 export function art(kind: ArtKind) {
   return tex(
@@ -695,6 +875,9 @@ export function art(kind: ArtKind) {
         horse: ["#e8a85a", "#a65a3a"],
         rocket: ["#14305a", "#04101f"],
         wheel: ["#5a1f2a", "#240a10"],
+        hearts: ["#7a1f3a", "#2a0a16"],
+        fan: ["#1f6b55", "#0a2a20"],
+        chips: ["#3a2a6b", "#150c30"],
       };
       sky.addColorStop(0, pal[kind][0]);
       sky.addColorStop(1, pal[kind][1]);
@@ -808,6 +991,71 @@ export function art(kind: ArtKind) {
         g.lineTo(w / 2, 280);
         g.lineTo(w / 2 + 14, 225);
         g.fill();
+      } else if (kind === "hearts") {
+        // one big glowing heart: the Tripoley pay-card suit
+        g.fillStyle = "#ff4d6d";
+        g.shadowColor = "#ff4d6d";
+        g.shadowBlur = 26;
+        g.beginPath();
+        g.moveTo(w / 2, 232);
+        g.bezierCurveTo(w / 2 - 110, 160, w / 2 - 76, 70, w / 2, 124);
+        g.bezierCurveTo(w / 2 + 76, 70, w / 2 + 110, 160, w / 2, 232);
+        g.fill();
+        g.shadowBlur = 0;
+        g.fillStyle = "rgba(255,255,255,0.35)";
+        g.beginPath();
+        g.ellipse(w / 2 - 38, 132, 16, 9, -0.7, 0, Math.PI * 2);
+        g.fill();
+      } else if (kind === "fan") {
+        // a hand of five cards, fanned out
+        const cardsInFan = [
+          ["A", "♠", "#16110f"],
+          ["K", "♥", "#c4283a"],
+          ["Q", "♦", "#c4283a"],
+          ["J", "♣", "#16110f"],
+          ["10", "♥", "#c4283a"],
+        ];
+        cardsInFan.forEach(([r, su, col], i) => {
+          g.save();
+          g.translate(w / 2, 270);
+          g.rotate((i - 2) * 0.27);
+          g.fillStyle = "#fbf3df";
+          g.fillRect(-36, -150, 72, 104);
+          g.strokeStyle = "rgba(0,0,0,0.25)";
+          g.lineWidth = 2;
+          g.strokeRect(-36, -150, 72, 104);
+          g.fillStyle = col;
+          g.font = "bold 22px serif";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText(r, -22, -134);
+          g.font = "bold 44px serif";
+          g.fillText(su, 0, -98);
+          g.restore();
+        });
+      } else if (kind === "chips") {
+        // a little tower of chips beside a scatter of coins
+        const stack = (x: number, n: number, col: string) => {
+          for (let i = 0; i < n; i++) {
+            const y = 236 - i * 13;
+            g.fillStyle = "rgba(0,0,0,0.35)";
+            g.beginPath();
+            g.ellipse(x, y + 5, 44, 15, 0, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = col;
+            g.beginPath();
+            g.ellipse(x, y, 44, 15, 0, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = "#fbf3df";
+            for (let k = 0; k < 6; k++) {
+              const a = (k / 6) * Math.PI * 2;
+              g.fillRect(x + Math.cos(a) * 36 - 4, y + Math.sin(a) * 11 - 2, 8, 4);
+            }
+          }
+        };
+        stack(88, 7, "#c4283a");
+        stack(168, 10, "#2a7a5a");
+        stack(128, 4, "#2a4a9a");
       } else {
         g.strokeStyle = "#f0c866";
         g.lineWidth = 6;
@@ -827,6 +1075,125 @@ export function art(kind: ArtKind) {
         g.arc(w / 2, 160, 12, 0, Math.PI * 2);
         g.fill();
       }
+    },
+    { repeat: false }
+  );
+}
+
+/** The classic Tripoley board, for the wall of the Multiplayer salon: nine compartments, each holding a chip from every player. */
+export function tripoleyBoardTex() {
+  return tex(
+    "tripoley-board",
+    512,
+    512,
+    (g, w, h) => {
+      const wood = g.createLinearGradient(0, 0, w, h);
+      wood.addColorStop(0, "#5a2c18");
+      wood.addColorStop(1, "#3a1a0e");
+      g.fillStyle = wood;
+      g.fillRect(0, 0, w, h);
+      // brass inlay line
+      g.strokeStyle = "#e3b15c";
+      g.lineWidth = 5;
+      g.strokeRect(14, 14, w - 28, h - 28);
+      const cells: { t: string; sub?: string; red?: boolean; span?: number }[] = [
+        { t: "A", red: true },
+        { t: "K", red: true },
+        { t: "Q", red: true },
+        { t: "J", red: true },
+        { t: "10", red: true },
+        { t: "K Q", sub: "marriage", red: true },
+        { t: "8 9 10", sub: "sequence" },
+        { t: "KITTY", sub: "Michigan" },
+        { t: "POT", sub: "poker hand" },
+      ];
+      const pad = 34;
+      const gap = 14;
+      const cw = (w - pad * 2 - gap * 2) / 3;
+      const ch = (h - pad * 2 - gap * 2) / 3;
+      cells.forEach((c, i) => {
+        const x = pad + (i % 3) * (cw + gap);
+        const y = pad + Math.floor(i / 3) * (ch + gap);
+        const felt = g.createLinearGradient(x, y, x, y + ch);
+        felt.addColorStop(0, "#1f7a58");
+        felt.addColorStop(1, "#0f4a36");
+        g.fillStyle = felt;
+        g.beginPath();
+        g.moveTo(x + 16, y);
+        g.arcTo(x + cw, y, x + cw, y + ch, 16);
+        g.arcTo(x + cw, y + ch, x, y + ch, 16);
+        g.arcTo(x, y + ch, x, y, 16);
+        g.arcTo(x, y, x + cw, y, 16);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "#f0c866";
+        g.lineWidth = 3;
+        g.stroke();
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillStyle = "#fbf3df";
+        const long = c.t.length > 3;
+        g.font = `800 ${long ? 40 : 62}px Georgia, serif`;
+        g.fillText(c.t, x + cw / 2, y + ch * (c.sub ? 0.42 : 0.5));
+        if (c.red) {
+          g.fillStyle = "#ff5a6a";
+          g.font = "700 34px serif";
+          g.fillText("\u2665", x + cw / 2, y + ch * 0.78);
+        } else if (c.sub) {
+          g.fillStyle = "#f0c866";
+          g.font = "600 20px system-ui, sans-serif";
+          g.fillText(c.sub, x + cw / 2, y + ch * 0.76);
+        }
+      });
+    },
+    { repeat: false }
+  );
+}
+
+/** A framed "how it works" card about the three stages of a Tripoley hand. */
+export function tripoleyRulesTex() {
+  return tex(
+    "tripoley-rules",
+    512,
+    512,
+    (g, w, h) => {
+      const bg = g.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#2a0f1a");
+      bg.addColorStop(1, "#160810");
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#e3b15c";
+      g.lineWidth = 4;
+      g.strokeRect(16, 16, w - 32, h - 32);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#ffd166";
+      g.font = "800 46px Georgia, serif";
+      g.fillText("THREE IN ONE", w / 2, 70);
+      g.fillStyle = "rgba(227,177,92,0.6)";
+      g.fillRect(70, 104, w - 140, 3);
+      const rows: [string, string, string, string][] = [
+        ["\u2665", "#ff5a6a", "PAY CARDS", "Ace, king, queen, jack, ten of hearts"],
+        ["\u2660", "#fbf3df", "POKER HAND", "Best five cards takes the pot"],
+        ["\u2666", "#ff9d4d", "MICHIGAN", "Play out a suit, first out wins the kitty"],
+      ];
+      rows.forEach(([glyph, col, head, sub], i) => {
+        const y = 182 + i * 104;
+        g.fillStyle = col;
+        g.font = "700 64px serif";
+        g.fillText(glyph, 82, y);
+        g.textAlign = "left";
+        g.fillStyle = "#fbf3df";
+        g.font = "800 32px system-ui, sans-serif";
+        g.fillText(head, 142, y - 16);
+        g.fillStyle = "#d9c7a6";
+        g.font = "500 19px system-ui, sans-serif";
+        g.fillText(sub, 142, y + 20);
+        g.textAlign = "center";
+      });
+      g.fillStyle = "#f0c866";
+      g.font = "700 22px system-ui, sans-serif";
+      g.fillText("Sit at the table and press E", w / 2, 462);
     },
     { repeat: false }
   );

@@ -2,10 +2,13 @@
 
 import * as THREE from "three";
 import { useMemo } from "react";
-import { DOORS, DOOR_HEIGHT, ROOMS, ROOM_ORDER, WALLS, WALL_THICKNESS, roomAt, type Door, type RoomId } from "../world";
+import { DOORS, DOOR_HEIGHT, ROOMS, ROOM_ORDER, WALLS, WALL_THICKNESS, roomAt, stationBySlug, type Door, type RoomId } from "../world";
+
+/** The Tripoley table stands in the middle of the Multiplayer room: its rug is centred on it. */
+const [ST_X, ST_Z] = stationBySlug("tripoley")?.position ?? [0, -46];
 import { Boxes, Glow, Halos, bakeBoxes, hdr, neonFrame, tiledPlane, type BoxSpec, type Item, type LanternItem } from "./kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { feltBrass, floorShade, glossTiles, label, lobbyCarpet, medallion, mix, neonCarpet, runner, wainscot, wallShade, wallpaper } from "./textures";
+import { feltBrass, floorShade, glossTiles, label, lobbyCarpet, medallion, mix, neonCarpet, runner, salonCarpet, salonRug, wainscot, wallShade, wallpaper } from "./textures";
 
 /* ---------------------------------------------------------------- floors */
 
@@ -17,12 +20,13 @@ function useFloorMats() {
       tables: new THREE.MeshStandardMaterial({ map: feltBrass(), roughness: 1 }),
       slots: new THREE.MeshStandardMaterial({ map: neon.map, emissiveMap: neon.glow, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.55, roughness: 0.95 }),
       arcade: new THREE.MeshStandardMaterial({ map: glossTiles(), roughness: 0.28, metalness: 0.12 }),
+      multiplayer: new THREE.MeshStandardMaterial({ map: salonCarpet(), roughness: 0.95 }),
     };
     return m;
   }, []);
 }
 
-const TILE: Record<RoomId, number> = { lobby: 4, tables: 4, slots: 3, arcade: 3 };
+const TILE: Record<RoomId, number> = { lobby: 4, tables: 4, slots: 3, arcade: 3, multiplayer: 4 };
 
 function Floors() {
   const mats = useFloorMats();
@@ -43,6 +47,8 @@ function Floors() {
       tableRun: mk("#7a1f2c", "#f0c866", 0.95),
       slotRun: mk("#2a1560", "#ff8fd1", 0.9),
       arcRun: mk("#0a3a4a", "#7df9ff", 0.4),
+      salonRun: mk("#5a1626", "#e3b15c", 0.95),
+      rug: new THREE.MeshStandardMaterial({ map: salonRug(), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }),
     };
   }, []);
   const runnerGeos = useMemo(
@@ -50,6 +56,7 @@ function Floors() {
       lobby: tiledPlane(2.4, 6.2, 2.4, 4),
       tables: tiledPlane(2.4, 24, 2.4, 4),
       side: tiledPlane(2.4, 24, 2.4, 4),
+      salon: tiledPlane(2.4, 7.2, 2.4, 4),
     }),
     []
   );
@@ -66,13 +73,18 @@ function Floors() {
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.011, -22]} geometry={runnerGeos.tables} material={decals.tableRun} />
       <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-24, 0.011, 0]} geometry={runnerGeos.side} material={decals.slotRun} />
       <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[24, 0.011, 0]} geometry={runnerGeos.side} material={decals.arcRun} />
+      {/* Multiplayer salon: a runner from the door to the round rug the Tripoley table stands on */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.011, -38.1]} geometry={runnerGeos.salon} material={decals.salonRun} />
+      <mesh rotation-x={-Math.PI / 2} position={[ST_X, 0.013, ST_Z]} material={decals.rug}>
+        <planeGeometry args={[10.4, 10.4]} />
+      </mesh>
     </>
   );
 }
 
 /* -------------------------------------------------------------- ceilings */
 
-const CEIL: Record<RoomId, string> = { lobby: "#f0d8a8", tables: "#b98a62", slots: "#6a4aa0", arcade: "#2a8aa4" };
+const CEIL: Record<RoomId, string> = { lobby: "#f0d8a8", tables: "#b98a62", slots: "#6a4aa0", arcade: "#2a8aa4", multiplayer: "#7a3a32" };
 
 function Ceilings() {
   return (

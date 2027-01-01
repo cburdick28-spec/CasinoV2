@@ -129,7 +129,7 @@ for (const d of DOORS) {
     for (const dt of [1 / 60, 1 / 20]) {
       for (const approach of ["straight", "angled"]) {
         // Start 4m before the door, aimed at the door centre (angled: from 2.5m sideways).
-        const side = d.id === "lobby-tables" ? 1 : d.id === "lobby-slots" ? 1 : -1; // inside the lobby
+        const side = d.id === "lobby-tables" || d.id === "lobby-slots" || d.id === "tables-multiplayer" ? 1 : -1; // start inside the lobby (or, for the Multiplayer door, inside the Table Room)
         const lat0 = approach === "angled" ? offset + 2.5 : offset;
         let x = d.center[0] + along[0] * side * 4 + lateral[0] * lat0;
         let z = d.center[1] + along[1] * side * 4 + lateral[1] * lat0;
@@ -194,6 +194,86 @@ for (const d of DOORS) {
   const pillar = nearestValidPosition(-8, -6);
   const outside = nearestValidPosition(0, 50);
   check("nearestValidPosition fixes points in walls, pillars and outside the building", isValidPosition(inWall.x, inWall.z) && isValidPosition(wallSpot.x, wallSpot.z) && isValidPosition(pillar.x, pillar.z) && isValidPosition(outside.x, outside.z), `wall->(${wallSpot.x.toFixed(2)},${wallSpot.z.toFixed(2)}) pillar->(${pillar.x.toFixed(2)},${pillar.z.toFixed(2)}) outside->(${outside.x.toFixed(2)},${outside.z.toFixed(2)})`);
+}
+
+// 5. The Multiplayer salon ----------------------------------------------------------
+{
+  const { STATIONS, WARDROBES, SPAWN } = world;
+  const st = STATIONS.find((q) => q.slug === "tripoley");
+  check("tripoley station exists inside the Multiplayer room", !!st && roomAt(st.position[0], st.position[1]) === "multiplayer");
+  // a player can walk from the lobby spawn, up the Table Room aisle, through the new door and up to the table
+  let x = SPAWN.x;
+  let z = SPAWN.z;
+  // (the lobby centrepiece sits on the centre line, so go round its east side first)
+  const route: [number, number][] = [[4.5, 1], [4.5, -7], [0, -8], [0, -12], [0, -30], [0, -36], [0, -40]];
+  let ok = true;
+  for (const [tx, tz] of route) {
+    for (let i = 0; i < 2000; i++) {
+      const l = Math.hypot(tx - x, tz - z);
+      if (l < 0.1) break;
+      const r = moveCircle(x, z, ((tx - x) / l) * (4.2 / 60), ((tz - z) / l) * (4.2 / 60));
+      x = r.x;
+      z = r.z;
+    }
+    if (Math.hypot(tx - x, tz - z) > 0.3) ok = false;
+  }
+  check("walk from the lobby spawn round the centrepiece, up the Table Room aisle, through the new door and into the salon", ok && roomAt(x, z) === "multiplayer", `end ${x.toFixed(2)},${z.toFixed(2)} in ${roomAt(x, z)}`);
+  if (st) {
+    const prompt = world.STATIONS.filter((q) => q.room === "multiplayer").length === 1;
+    check("Multiplayer room holds only the one game", prompt);
+    const standAt = { x: st.position[0], z: st.position[1] + st.colliderRadius + PLAYER_RADIUS + 0.2 };
+    check("there is a valid standing spot in front of the table (south side, inside the prompt radius)", isValidPosition(standAt.x, standAt.z) && Math.hypot(standAt.x - st.position[0], standAt.z - st.position[1]) <= st.interactRadius, `${standAt.x.toFixed(2)},${standAt.z.toFixed(2)}`);
+  }
+  const wm = WARDROBES.find((w) => w.room === "multiplayer");
+  check("a Style Studio stands in the Multiplayer room", !!wm && roomAt(wm.position[0], wm.position[1]) === "multiplayer");
+  // flood fill on a 0.2 m grid from the Table Room side of the door: the table, the Style Studio and nearly the whole salon
+  // must be reachable on foot (a few unreachable pockets between furniture and a wall are harmless, a stranded table is not)
+  {
+    const b = ROOMS.multiplayer.bounds;
+    const STEP = 0.2;
+    const x0 = b.minX;
+    const z0 = b.minZ;
+    const nx = Math.round((b.maxX - b.minX) / STEP) + 1;
+    const nz = Math.round((b.maxZ + 6 - b.minZ) / STEP) + 1; // + 6 m of Table Room south of the door
+    const at = (i: number, j: number) => [x0 + i * STEP, z0 + j * STEP] as const;
+    const valid = new Uint8Array(nx * nz);
+    let total = 0;
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const [vx, vz] = at(i, j);
+        if (isValidPosition(vx, vz)) {
+          valid[i * nz + j] = 1;
+          if (vz <= b.maxZ) total++;
+        }
+      }
+    const seen = new Uint8Array(nx * nz);
+    const start = [Math.round((0 - x0) / STEP), Math.round((b.maxZ + 4 - z0) / STEP)];
+    const queue: number[] = [start[0] * nz + start[1]];
+    seen[queue[0]] = 1;
+    let reached = 0;
+    for (let q = 0; q < queue.length; q++) {
+      const i = Math.floor(queue[q] / nz);
+      const j = queue[q] % nz;
+      if (at(i, j)[1] <= b.maxZ) reached++;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+        const k = ni * nz + nj;
+        if (!valid[k] || seen[k]) continue;
+        seen[k] = 1;
+        queue.push(k);
+      }
+    }
+    const reach = (px: number, pz: number) => seen[Math.round((px - x0) / STEP) * nz + Math.round((pz - z0) / STEP)] === 1;
+    if (st) check("the spot in front of the Tripoley table is reachable on foot from the Table Room", reach(st.position[0], st.position[1] + st.colliderRadius + PLAYER_RADIUS + 0.2));
+    if (wm) {
+      const fx = wm.position[0] + Math.sin(wm.yaw) * 2.4;
+      const fz = wm.position[1] + Math.cos(wm.yaw) * 2.4;
+      check("the Style Studio's standing spot is reachable on foot", reach(fx, fz), `${fx.toFixed(2)},${fz.toFixed(2)}`);
+    }
+    check("at least 95% of the open salon floor is reachable from the door (no stranded areas)", reached / total >= 0.95, `${reached} of ${total} cells`);
+  }
 }
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

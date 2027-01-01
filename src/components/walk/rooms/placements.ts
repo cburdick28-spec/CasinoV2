@@ -80,7 +80,7 @@ const pot = (i: number) => TERRA[i % TERRA.length];
  * Silhouettes rotate bush / palm / fern down the whole building (Rooms.tsx batches every room's plants in this order), so the
  * kind is fixed here per plant instead of depending on where it sits in a list. Pass `k` to override one.
  */
-const KIND_BASE: Record<RoomId, number> = { lobby: 0, tables: 10, slots: 24, arcade: 35 };
+const KIND_BASE: Record<RoomId, number> = { lobby: 0, tables: 10, slots: 24, arcade: 35, multiplayer: 50 };
 const kindOf = (room: RoomId, i: number) => ((i + KIND_BASE[room]) % 3) as 0 | 1 | 2;
 
 export const PLANTS: Record<RoomId, PlantSpot[]> = {
@@ -127,6 +127,8 @@ export const PLANTS: Record<RoomId, PlantSpot[]> = {
     [-29.5, -8.3],
     [-29.5, 8.3],
   ].map(([x, z], i) => ({ x, z, s: 1.1, pot: ["#d76aa8", "#8f6be0", "#e2528f", "#6f5ac7"][i % 4], kind: kindOf("slots", i) })),
+  // the Multiplayer room is dressed by rooms/MultiplayerDecor.tsx
+  multiplayer: [],
   arcade: (
     [
       // [13.3, -8.2] used to stand here, but that is the VIP bar's back counter
@@ -221,6 +223,7 @@ export const FLOOR_LANTERNS: Record<RoomId, LanternSpot[]> = {
     { x: 35.3, z: -5.2, c: "#ffb347", post: 1.1 },
     { x: 35.3, z: 5.4, c: "#ffb347", post: 1.1 },
   ],
+  multiplayer: [],
 };
 
 export const BARS: BarSpot[] = [
